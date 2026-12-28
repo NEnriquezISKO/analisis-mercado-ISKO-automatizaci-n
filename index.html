@@ -60,7 +60,7 @@
     }
 
     .container {
-      max-width: 1560px;
+      max-width: 1620px;
       margin: 18px auto;
       padding: 0 20px 40px;
     }
@@ -230,7 +230,7 @@
     table {
       width: 100%;
       border-collapse: collapse;
-      min-width: 1120px;
+      min-width: 1180px;
     }
     th, td {
       border: 1px solid #e2e8f0;
@@ -256,16 +256,16 @@
       font-weight: 700;
       text-align: center;
       font-size: 12.5px;
-      min-width: 120px;
+      min-width: 115px;
     }
 
-    /* Celdas editables de Modelo y Códigos */
-    td.code-cell, td.model-cell {
+    /* Celdas editables de Marca, Modelo y Códigos */
+    td.brand-cell, td.model-cell, td.code-cell {
       font-size: 11.5px;
-      min-width: 210px;
-      max-width: 320px;
+      min-width: 185px;
+      max-width: 300px;
     }
-    .model-title {
+    .model-title, .brand-title {
       display: flex;
       align-items: center;
       gap: 4px;
@@ -295,6 +295,12 @@
       background: #eff6ff;
       border-color: #bfdbfe;
       color: #1e40af;
+      font-style: normal;
+    }
+    .brand-chip {
+      background: #ecfdf5;
+      border-color: #a7f3d0;
+      color: #065f46;
       font-style: normal;
     }
     .code-chip button {
@@ -332,7 +338,7 @@
     }
     .inline-code-editor input {
       flex: 1;
-      min-width: 120px;
+      min-width: 115px;
       height: 26px;
       padding: 0 7px;
       border-radius: 5px;
@@ -379,7 +385,7 @@
       background: var(--surface);
       border-radius: 12px;
       width: 100%;
-      max-width: 1080px;
+      max-width: 1120px;
       max-height: 90vh;
       display: flex;
       flex-direction: column;
@@ -559,19 +565,30 @@
         <input type="hidden" id="editRuleId" />
         <div class="field">
           <label>Empresa</label>
-          <input type="text" id="rEmpresa" placeholder="Ej: MED" />
+          <input type="text" id="rEmpresa" placeholder="Ej: Alcon" />
         </div>
         <div class="field">
           <label>Color Empresa</label>
           <input type="color" id="rColor" value="#1e3a8a" style="padding:2px; width:100%;" />
         </div>
         <div class="field">
-          <label>Marca</label>
-          <input type="text" id="rMarca" placeholder="Ej: Teleon" />
+          <label>Nombre visible (Marca)</label>
+          <input type="text" id="rMarca" placeholder="Ej: Alcon" />
+        </div>
+        <div class="field">
+          <label>Modo Marca (Col. U)</label>
+          <select id="rBrandMatchMode">
+            <option value="exact">Exacta (Col. U Marca)</option>
+            <option value="contains">Contiene (Col. U Marca)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Filtro Marcas (opcional, coma)</label>
+          <input type="text" id="rBrands" placeholder="Ej: CLAREON VIVITY CLAREON" />
         </div>
         <div class="field">
           <label>Nombre visible (Modelo)</label>
-          <input type="text" id="rModelo" placeholder="Ej: Acunex Vario" />
+          <input type="text" id="rModelo" placeholder="Ej: Clareon Vivity" />
         </div>
         <div class="field">
           <label>Modo Modelo (Col. V)</label>
@@ -582,7 +599,7 @@
         </div>
         <div class="field">
           <label>Filtro Modelos (opcional, coma)</label>
-          <input type="text" id="rModels" placeholder="Ej: VIVITY, CLAREON VIVITY" />
+          <input type="text" id="rModels" placeholder="Ej: VIVITY" />
         </div>
         <div class="field">
           <label>Modo Código (Col. X)</label>
@@ -593,7 +610,7 @@
         </div>
         <div class="field">
           <label>Códigos (separados por coma)</label>
-          <input type="text" id="rCodes" placeholder="Ej: ACUNEX VARIO AN6V" />
+          <input type="text" id="rCodes" placeholder="Ej: CNWET0." />
         </div>
         <div class="field">
           <label>Proveedor (opcional, Col. A)</label>
@@ -608,14 +625,15 @@
         </div>
       </div>
       <div style="font-size:11.5px; color:var(--muted); margin-bottom:10px;">
-        <strong>Tip:</strong> si completás tanto <em>Filtro Modelos</em> como <em>Códigos</em>, la fila del Crudo debe cumplir <strong>ambos</strong> filtros. Si dejás <em>Filtro Modelos</em> vacío, solo filtra por <em>Códigos</em> (ideal cuando el Crudo dice <code>SIN MODELO</code>).
+        <strong>Tip:</strong> si cargás filtros en <em>Marca</em>, <em>Modelo</em> y/o <em>Código</em>, la fila del Crudo debe cumplir todos los filtros que tengan valores cargados. Los que dejes vacíos se ignoran (ideal cuando en el Excel dice <code>SIN MODELO</code>).
       </div>
       <div class="table-wrap">
-        <table style="min-width:900px;">
+        <table style="min-width:980px;">
           <thead>
             <tr>
               <th>Empresa</th>
               <th>Marca / Modelo</th>
+              <th>Filtros Marca (U)</th>
               <th>Filtros Modelo (V)</th>
               <th>Filtros Código (X)</th>
               <th>Proveedor / SIM</th>
@@ -643,13 +661,14 @@
     <div class="modal-body">
       <div id="auditSummary" style="margin-bottom:12px; padding:10px 12px; background:#f1f5f9; border-radius:8px; font-weight:600;"></div>
       <div class="table-wrap">
-        <table style="min-width:920px;">
+        <table style="min-width:980px;">
           <thead>
             <tr>
               <th>Año / Mes</th>
               <th>Proveedor (A)</th>
               <th>Posición SIM (G)</th>
               <th>Origen (I)</th>
+              <th>Marca (U)</th>
               <th>Modelo (V)</th>
               <th>Código (X)</th>
               <th>Cantidad (M)</th>
@@ -677,20 +696,20 @@
   ];
 
   const DEFAULT_RULES = [
-    { id: "r1", empresa: "ISKO", color: "#16a34a", marca: "Rayner", modelo: "EMV", modelMatchMode: "exact", models: [], matchMode: "contains", codes: ["RAO200E"], proveedor: "", sim: "" },
-    { id: "r2", empresa: "ISKO", color: "#16a34a", marca: "Rayner", modelo: "EMV Tórica", modelMatchMode: "exact", models: [], matchMode: "contains", codes: ["RAO210T"], proveedor: "", sim: "" },
-    { id: "r3", empresa: "Rosinov (GSJ)", color: "#ea580c", marca: "Ophthalmo Pro", modelo: "ZOE", modelMatchMode: "exact", models: [], matchMode: "contains", codes: ["ZOE"], proveedor: "", sim: "" },
-    { id: "r4", empresa: "Rosinov (GSJ)", color: "#ea580c", marca: "HANITA LENSES", modelo: "EXTENDED", modelMatchMode: "exact", models: [], matchMode: "contains", codes: ["EXTEND SL EZ", "EXTEND SL EAZY"], proveedor: "", sim: "" },
-    { id: "r5", empresa: "Rosinov (GSJ)", color: "#ea580c", marca: "HANITA LENSES", modelo: "EXTENDED TORIC", modelMatchMode: "exact", models: [], matchMode: "contains", codes: ["EXTEND TORIC EASY"], proveedor: "", sim: "" },
-    { id: "r6", empresa: "Alcon", color: "#1d4ed8", marca: "Alcon", modelo: "Clareon Vivity", modelMatchMode: "exact", models: [], matchMode: "contains", codes: ["CNWET", "CNAET"], proveedor: "", sim: "" },
-    { id: "r7", empresa: "Alcon", color: "#1d4ed8", marca: "Alcon", modelo: "Clareon Vivity Tórica", modelMatchMode: "exact", models: [], matchMode: "contains", codes: ["CNATT"], proveedor: "", sim: "" },
-    { id: "r8", empresa: "Astatec", color: "#7e22ce", marca: "Zeiss", modelo: "AT LARA 829MP", modelMatchMode: "exact", models: [], matchMode: "contains", codes: ["AT LARA 829MP"], proveedor: "", sim: "" },
-    { id: "r9", empresa: "Astatec", color: "#7e22ce", marca: "Zeiss", modelo: "AT LARA toric 929M/MP", modelMatchMode: "exact", models: [], matchMode: "contains", codes: ["AT LARA 929MP", "AT LARA TORIC"], proveedor: "", sim: "" },
-    { id: "r10", empresa: "MED", color: "#1e3a8a", marca: "Teleon", modelo: "Acunex Vario", modelMatchMode: "exact", models: [], matchMode: "exact", codes: ["ACUNEX VARIO AN6V"], proveedor: "", sim: "" },
-    { id: "r11", empresa: "MED", color: "#1e3a8a", marca: "Teleon", modelo: "LENTIS Comfort", modelMatchMode: "exact", models: [], matchMode: "contains", codes: ["LS-313 MF15"], proveedor: "", sim: "" },
-    { id: "r12", empresa: "MED", color: "#1e3a8a", marca: "Teleon", modelo: "LENTIS Comfort Toric", modelMatchMode: "exact", models: [], matchMode: "contains", codes: ["LS-313 MF15 T0-T6"], proveedor: "", sim: "" },
-    { id: "r13", empresa: "Gamma Vision", color: "#db2777", marca: "Bausch&Lomb", modelo: "IC-8", modelMatchMode: "exact", models: [], matchMode: "contains", codes: ["IC-8"], proveedor: "", sim: "" },
-    { id: "r14", empresa: "Gamma Vision", color: "#db2777", marca: "CareGroup", modelo: "Magnificent", modelMatchMode: "exact", models: [], matchMode: "contains", codes: ["AS 6A"], proveedor: "", sim: "" }
+    { id: "r1", empresa: "ISKO", color: "#16a34a", marca: "Rayner", brandMatchMode: "exact", brands: [], modelo: "EMV", modelMatchMode: "exact", models: [], matchMode: "contains", codes: ["RAO200E"], proveedor: "", sim: "" },
+    { id: "r2", empresa: "ISKO", color: "#16a34a", marca: "Rayner", brandMatchMode: "exact", brands: [], modelo: "EMV Tórica", modelMatchMode: "exact", models: [], matchMode: "contains", codes: ["RAO210T"], proveedor: "", sim: "" },
+    { id: "r3", empresa: "Rosinov (GSJ)", color: "#ea580c", marca: "Ophthalmo Pro", brandMatchMode: "exact", brands: [], modelo: "ZOE", modelMatchMode: "exact", models: [], matchMode: "contains", codes: ["ZOE"], proveedor: "", sim: "" },
+    { id: "r4", empresa: "Rosinov (GSJ)", color: "#ea580c", marca: "HANITA LENSES", brandMatchMode: "exact", brands: [], modelo: "EXTENDED", modelMatchMode: "exact", models: [], matchMode: "contains", codes: ["EXTEND SL EZ", "EXTEND SL EAZY"], proveedor: "", sim: "" },
+    { id: "r5", empresa: "Rosinov (GSJ)", color: "#ea580c", marca: "HANITA LENSES", brandMatchMode: "exact", brands: [], modelo: "EXTENDED TORIC", modelMatchMode: "exact", models: [], matchMode: "contains", codes: ["EXTEND TORIC EASY"], proveedor: "", sim: "" },
+    { id: "r6", empresa: "Alcon", color: "#1d4ed8", marca: "Alcon", brandMatchMode: "contains", brands: ["CLAREON VIVITY"], modelo: "Clareon Vivity", modelMatchMode: "exact", models: [], matchMode: "contains", codes: ["CNWET", "CNAET"], proveedor: "", sim: "" },
+    { id: "r7", empresa: "Alcon", color: "#1d4ed8", marca: "Alcon", brandMatchMode: "exact", brands: [], modelo: "Clareon Vivity Tórica", modelMatchMode: "exact", models: [], matchMode: "contains", codes: ["CNATT"], proveedor: "", sim: "" },
+    { id: "r8", empresa: "Astatec", color: "#7e22ce", marca: "Zeiss", brandMatchMode: "exact", brands: [], modelo: "AT LARA 829MP", modelMatchMode: "exact", models: [], matchMode: "contains", codes: ["AT LARA 829MP"], proveedor: "", sim: "" },
+    { id: "r9", empresa: "Astatec", color: "#7e22ce", marca: "Zeiss", brandMatchMode: "exact", brands: [], modelo: "AT LARA toric 929M/MP", modelMatchMode: "exact", models: [], matchMode: "contains", codes: ["AT LARA 929MP", "AT LARA TORIC"], proveedor: "", sim: "" },
+    { id: "r10", empresa: "MED", color: "#1e3a8a", marca: "Teleon", brandMatchMode: "exact", brands: [], modelo: "Acunex Vario", modelMatchMode: "exact", models: [], matchMode: "exact", codes: ["ACUNEX VARIO AN6V"], proveedor: "", sim: "" },
+    { id: "r11", empresa: "MED", color: "#1e3a8a", marca: "Teleon", brandMatchMode: "exact", brands: [], modelo: "LENTIS Comfort", modelMatchMode: "exact", models: [], matchMode: "contains", codes: ["LS-313 MF15"], proveedor: "", sim: "" },
+    { id: "r12", empresa: "MED", color: "#1e3a8a", marca: "Teleon", brandMatchMode: "exact", brands: [], modelo: "LENTIS Comfort Toric", modelMatchMode: "exact", models: [], matchMode: "contains", codes: ["LS-313 MF15 T0-T6"], proveedor: "", sim: "" },
+    { id: "r13", empresa: "Gamma Vision", color: "#db2777", marca: "Bausch&Lomb", brandMatchMode: "exact", brands: [], modelo: "IC-8", modelMatchMode: "exact", models: [], matchMode: "contains", codes: ["IC-8"], proveedor: "", sim: "" },
+    { id: "r14", empresa: "Gamma Vision", color: "#db2777", marca: "CareGroup", brandMatchMode: "exact", brands: [], modelo: "Magnificent", modelMatchMode: "exact", models: [], matchMode: "contains", codes: ["AS 6A"], proveedor: "", sim: "" }
   ];
 
   const STORAGE_KEY = "crudo_analyzer_rules_v2";
@@ -698,22 +717,26 @@
   let rawRows = [];
   let lastExportMatrix = [];
   let lastComputed = new Map();
-  let openInlineEditor = null; // { ruleId, field: 'codes' | 'models' }
+  let openInlineEditor = null; // { ruleId, field: 'brands' | 'models' | 'codes' }
+
+  function normalizeRule(r) {
+    return {
+      ...r,
+      brands: Array.isArray(r.brands) ? r.brands : [],
+      brandMatchMode: r.brandMatchMode || "exact",
+      models: Array.isArray(r.models) ? r.models : [],
+      modelMatchMode: r.modelMatchMode || "exact",
+      codes: Array.isArray(r.codes) ? r.codes : [],
+      matchMode: r.matchMode || "exact"
+    };
+  }
 
   function loadRules() {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          return parsed.map(r => ({
-            ...r,
-            models: Array.isArray(r.models) ? r.models : [],
-            modelMatchMode: r.modelMatchMode || "exact",
-            codes: Array.isArray(r.codes) ? r.codes : [],
-            matchMode: r.matchMode || "exact"
-          }));
-        }
+        if (Array.isArray(parsed)) return parsed.map(normalizeRule);
       }
     } catch (e) {}
     return JSON.parse(JSON.stringify(DEFAULT_RULES));
@@ -786,7 +809,18 @@
     return "$" + (n || 0).toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
 
-  // Edición en línea de Códigos y Modelos
+  const FIELD_LABELS = {
+    brands: "Marca",
+    models: "Modelo",
+    codes: "Código"
+  };
+  const MODE_KEYS = {
+    brands: "brandMatchMode",
+    models: "modelMatchMode",
+    codes: "matchMode"
+  };
+
+  // Edición en línea de Marca, Modelo y Códigos
   function openInlineEditorFn(ruleId, field) {
     if (openInlineEditor && openInlineEditor.ruleId === ruleId && openInlineEditor.field === field) {
       openInlineEditor = null;
@@ -830,7 +864,7 @@
     openInlineEditor = null;
     persistRules();
     renderAll();
-    const label = field === "models" ? "Modelo" : "Código";
+    const label = FIELD_LABELS[field];
     showToast(count > 0 ? `${label} agregado y tabla recalculada` : `Ese ${label.toLowerCase()} ya estaba cargado`);
   }
 
@@ -840,17 +874,17 @@
     rule[field].splice(itemIndex, 1);
     persistRules();
     renderAll();
-    showToast(`${field === "models" ? "Modelo" : "Código"} quitado y tabla recalculada`);
+    showToast(`${FIELD_LABELS[field]} quitado y tabla recalculada`);
   }
 
   function toggleMatchMode(ruleId, field) {
     const rule = rules.find(r => r.id === ruleId);
     if (!rule) return;
-    const modeKey = field === "models" ? "modelMatchMode" : "matchMode";
+    const modeKey = MODE_KEYS[field];
     rule[modeKey] = (rule[modeKey] === "exact") ? "contains" : "exact";
     persistRules();
     renderAll();
-    showToast(`Modo ${field === "models" ? "Modelo" : "Código"} cambiado a: ${rule[modeKey] === "exact" ? "Exacta" : "Contiene"}`);
+    showToast(`Modo ${FIELD_LABELS[field]} cambiado a: ${rule[modeKey] === "exact" ? "Exacta" : "Contiene"}`);
   }
 
   // Drag & drop
@@ -910,6 +944,7 @@
         _provN: norm(r[0]),
         _simN: norm(r[6]),
         _origN: norm(r[8]),
+        _marcaN: norm(r[20]),
         _modN: norm(r[21]),
         _codN: norm(r[23]),
         _searchN: norm([r[23], r[21], r[20], r[26]].join(" "))
@@ -953,10 +988,18 @@
     if (rule.proveedor && !row._provN.includes(norm(rule.proveedor))) return false;
     if (rule.sim && !row._simN.includes(norm(rule.sim))) return false;
 
+    const brands = (rule.brands || []).map(norm).filter(Boolean);
     const models = (rule.models || []).map(norm).filter(Boolean);
     const codes = (rule.codes || []).map(norm).filter(Boolean);
 
-    if (models.length === 0 && codes.length === 0) return false;
+    if (brands.length === 0 && models.length === 0 && codes.length === 0) return false;
+
+    if (brands.length > 0) {
+      const brandOk = (rule.brandMatchMode === "exact")
+        ? brands.includes(row._marcaN)
+        : brands.some(b => row._marcaN.includes(b));
+      if (!brandOk) return false;
+    }
 
     if (models.length > 0) {
       const modelOk = (rule.modelMatchMode === "exact")
@@ -987,6 +1030,39 @@
       totalUsd += r.qty * r.price;
     }
     return { qty, cost: qty > 0 ? totalUsd / qty : 0, rows };
+  }
+
+  function buildFilterChips(rule, field, chipClass, placeholder, alwaysShowBadge) {
+    const items = rule[field] || [];
+    const modeKey = MODE_KEYS[field];
+    const mode = rule[modeKey] || "exact";
+    const label = FIELD_LABELS[field];
+
+    const badgeHtml = mode === "exact"
+      ? `<span class="badge badge-exact" title="Clic para cambiar filtro ${label} a Contiene" onclick="toggleMatchMode('${rule.id}', '${field}')">Exacta</span>`
+      : `<span class="badge badge-contains" title="Clic para cambiar filtro ${label} a Exacta" onclick="toggleMatchMode('${rule.id}', '${field}')">Contiene</span>`;
+
+    const chipsHtml = items.map((val, idx) =>
+      `<span class="code-chip ${chipClass}">${escapeHtml(val)}<button title="Quitar ${label.toLowerCase()}" onclick="removeInlineItem('${rule.id}', '${field}', ${idx})">×</button></span>`
+    ).join("");
+
+    const editorHtml = (openInlineEditor && openInlineEditor.ruleId === rule.id && openInlineEditor.field === field)
+      ? `<div class="inline-code-editor">
+          <input type="text" id="inlineInput_${field}_${rule.id}" placeholder="${placeholder}"
+            onkeydown="if(event.key==='Enter'){addInlineItems('${rule.id}','${field}')}else if(event.key==='Escape'){cancelInlineEditor()}" />
+          <button class="btn-primary" onclick="addInlineItems('${rule.id}','${field}')" title="Agregar">✓</button>
+          <button onclick="cancelInlineEditor()" title="Cancelar">✕</button>
+         </div>`
+      : "";
+
+    return `
+      <div class="code-chips">
+        ${chipsHtml}
+        ${(alwaysShowBadge || items.length > 0) ? badgeHtml : ""}
+        <button class="code-add-btn" title="Agregar filtro de ${label}" onclick="openInlineEditorFn('${rule.id}', '${field}')">+</button>
+      </div>
+      ${editorHtml}
+    `;
   }
 
   function renderAll() {
@@ -1023,7 +1099,7 @@
     const groupedRows = [];
     for (const rule of rules) {
       if (q) {
-        const hay = norm([rule.empresa, rule.marca, rule.modelo, ...(rule.models || []), ...(rule.codes || [])].join(" "));
+        const hay = norm([rule.empresa, rule.marca, ...(rule.brands || []), rule.modelo, ...(rule.models || []), ...(rule.codes || [])].join(" "));
         if (!hay.includes(q)) continue;
       }
 
@@ -1091,7 +1167,7 @@
       </thead><tbody>`;
 
     lastExportMatrix = [
-      ["Empresa", "Marca", "Modelo", "Modo Modelo", "Filtros Modelo", "Modo Código", "Códigos",
+      ["Empresa", "Marca", "Modo Marca", "Filtros Marca", "Modelo", "Modo Modelo", "Filtros Modelo", "Modo Código", "Códigos",
        `${MONTHS[p0.monthIdx]} ${p0.year} Unid.`, `${MONTHS[p0.monthIdx]} ${p0.year} Costo`,
        `${MONTHS[p1.monthIdx]} ${p1.year} Unid.`, `${MONTHS[p1.monthIdx]} ${p1.year} Costo`,
        `${MONTHS[p2.monthIdx]} ${p2.year} Unid.`, `${MONTHS[p2.monthIdx]} ${p2.year} Costo`,
@@ -1102,66 +1178,25 @@
     for (const g of groupedRows) {
       const r = g.rule;
 
-      const modelModeBadge = r.modelMatchMode === "exact"
-        ? `<span class="badge badge-exact" title="Clic para cambiar filtro Modelo a Contiene" onclick="toggleMatchMode('${r.id}', 'models')">Exacta</span>`
-        : `<span class="badge badge-contains" title="Clic para cambiar filtro Modelo a Exacta" onclick="toggleMatchMode('${r.id}', 'models')">Contiene</span>`;
-
-      const modelChipsHtml = (r.models || []).map((m, idx) =>
-        `<span class="code-chip model-chip">${escapeHtml(m)}<button title="Quitar modelo" onclick="removeInlineItem('${r.id}', 'models', ${idx})">×</button></span>`
-      ).join("");
-
-      const modelInlineEditorHtml = (openInlineEditor && openInlineEditor.ruleId === r.id && openInlineEditor.field === "models")
-        ? `<div class="inline-code-editor">
-            <input type="text" id="inlineInput_models_${r.id}" placeholder="Modelo(s) separados por coma"
-              onkeydown="if(event.key==='Enter'){addInlineItems('${r.id}','models')}else if(event.key==='Escape'){cancelInlineEditor()}" />
-            <button class="btn-primary" onclick="addInlineItems('${r.id}','models')" title="Agregar">✓</button>
-            <button onclick="cancelInlineEditor()" title="Cancelar">✕</button>
-           </div>`
-        : "";
-
-      const codeModeBadge = r.matchMode === "exact"
-        ? `<span class="badge badge-exact" title="Clic para cambiar filtro Código a Contiene" onclick="toggleMatchMode('${r.id}', 'codes')">Exacta</span>`
-        : `<span class="badge badge-contains" title="Clic para cambiar filtro Código a Exacta" onclick="toggleMatchMode('${r.id}', 'codes')">Contiene</span>`;
-
-      const codeChipsHtml = (r.codes || []).map((c, idx) =>
-        `<span class="code-chip">${escapeHtml(c)}<button title="Quitar código" onclick="removeInlineItem('${r.id}', 'codes', ${idx})">×</button></span>`
-      ).join("");
-
-      const codeInlineEditorHtml = (openInlineEditor && openInlineEditor.ruleId === r.id && openInlineEditor.field === "codes")
-        ? `<div class="inline-code-editor">
-            <input type="text" id="inlineInput_codes_${r.id}" placeholder="Código(s) separados por coma"
-              onkeydown="if(event.key==='Enter'){addInlineItems('${r.id}','codes')}else if(event.key==='Escape'){cancelInlineEditor()}" />
-            <button class="btn-primary" onclick="addInlineItems('${r.id}','codes')" title="Agregar">✓</button>
-            <button onclick="cancelInlineEditor()" title="Cancelar">✕</button>
-           </div>`
-        : "";
-
       html += `<tr>`;
       if (!renderedComp.has(r.empresa)) {
         renderedComp.add(r.empresa);
         html += `<td class="company-cell" rowspan="${companyCounts[r.empresa]}" style="background:${r.color || '#334155'}">${escapeHtml(r.empresa)}</td>`;
       }
       html += `
-        <td>${escapeHtml(r.marca)}</td>
+        <td class="brand-cell">
+          <div class="brand-title"><span>${escapeHtml(r.marca)}</span></div>
+          ${buildFilterChips(r, "brands", "brand-chip", "Marca(s) separadas por coma", false)}
+        </td>
         <td class="model-cell">
           <div class="model-title">
             <span>${escapeHtml(r.modelo)}</span>
             <button class="audit-btn" title="Auditar filas ${cy} YTD" onclick="openAudit('${r.id}', 'sYtd')">🔍</button>
           </div>
-          <div class="code-chips">
-            ${modelChipsHtml}
-            ${(r.models && r.models.length > 0) ? modelModeBadge : ""}
-            <button class="code-add-btn" title="Agregar filtro exacto/parcial por Columna Modelo (V)" onclick="openInlineEditorFn('${r.id}', 'models')">+</button>
-          </div>
-          ${modelInlineEditorHtml}
+          ${buildFilterChips(r, "models", "model-chip", "Modelo(s) separados por coma", false)}
         </td>
         <td class="code-cell">
-          <div class="code-chips">
-            ${codeChipsHtml}
-            ${codeModeBadge}
-            <button class="code-add-btn" title="Agregar código manualmente" onclick="openInlineEditorFn('${r.id}', 'codes')">+</button>
-          </div>
-          ${codeInlineEditorHtml}
+          ${buildFilterChips(r, "codes", "", "Código(s) separados por coma", true)}
         </td>
         <td class="num"><span class="clickable-qty" onclick="openAudit('${r.id}', 's0')">${fmtInt(g.s0.qty)}</span></td>
         <td class="num">${fmtUsd(g.s0.cost)}</td>
@@ -1176,7 +1211,11 @@
       </tr>`;
 
       lastExportMatrix.push([
-        r.empresa, r.marca, r.modelo,
+        r.empresa,
+        r.marca,
+        r.brandMatchMode === "exact" ? "Exacta" : "Contiene",
+        (r.brands || []).join(", "),
+        r.modelo,
         r.modelMatchMode === "exact" ? "Exacta" : "Contiene",
         (r.models || []).join(", "),
         r.matchMode === "exact" ? "Exacta" : "Contiene",
@@ -1250,6 +1289,9 @@
     if (!data) return;
     const stats = data[bucket];
     const labels = { s0: "Último mes vencido", s1: "Mes anterior", s2: "Mes previo", sYtd: "Acumulado año", sPy: "Año anterior" };
+    const brandTxt = (data.rule.brands && data.rule.brands.length)
+      ? `Marca (${data.rule.brandMatchMode === "exact" ? "Exacta" : "Contiene"}): ${data.rule.brands.join(", ")}`
+      : `Marca: sin filtro`;
     const modTxt = (data.rule.models && data.rule.models.length)
       ? `Modelo (${data.rule.modelMatchMode === "exact" ? "Exacta" : "Contiene"}): ${data.rule.models.join(", ")}`
       : `Modelo: sin filtro`;
@@ -1260,7 +1302,7 @@
     document.getElementById("auditTitle").textContent =
       `Auditoría: ${data.rule.marca} ${data.rule.modelo} — ${labels[bucket]}`;
     document.getElementById("auditSummary").textContent =
-      `Filas sumadas: ${stats.rows.length} · Total unidades: ${fmtInt(stats.qty)} · Costo promedio ponderado: ${fmtUsd(stats.cost)} · ${modTxt} · ${codTxt}`;
+      `Filas sumadas: ${stats.rows.length} · Total unidades: ${fmtInt(stats.qty)} · Costo promedio ponderado: ${fmtUsd(stats.cost)} · ${brandTxt} · ${modTxt} · ${codTxt}`;
 
     const tbody = document.getElementById("auditTableBody");
     tbody.innerHTML = stats.rows.length
@@ -1269,13 +1311,14 @@
           <td>${escapeHtml(r.proveedor)}</td>
           <td>${escapeHtml(r.sim)}</td>
           <td>${escapeHtml(r.origen)}</td>
+          <td>${escapeHtml(r.marca)}</td>
           <td>${escapeHtml(r.modelo)}</td>
           <td><code>${escapeHtml(r.codigo)}</code></td>
           <td class="num">${fmtInt(r.qty)}</td>
           <td class="num">${fmtUsd(r.price)}</td>
           <td class="num">${fmtUsd(r.qty * r.price)}</td>
         </tr>`).join("")
-      : `<tr><td colspan="9" class="center" style="color:var(--muted); padding:20px;">Sin movimientos en este período.</td></tr>`;
+      : `<tr><td colspan="10" class="center" style="color:var(--muted); padding:20px;">Sin movimientos en este período.</td></tr>`;
 
     document.getElementById("auditModal").classList.add("open");
   }
@@ -1291,6 +1334,9 @@
   function renderRulesTable() {
     const tbody = document.getElementById("rulesTableBody");
     tbody.innerHTML = rules.map(r => {
+      const bBadge = (r.brands && r.brands.length)
+        ? `${r.brandMatchMode === "exact" ? `<span class="badge badge-exact">Exacta</span>` : `<span class="badge badge-contains">Contiene</span>`} <code>${escapeHtml(r.brands.join(", "))}</code>`
+        : `<span style="color:var(--muted); font-size:11px;">—</span>`;
       const mBadge = (r.models && r.models.length)
         ? `${r.modelMatchMode === "exact" ? `<span class="badge badge-exact">Exacta</span>` : `<span class="badge badge-contains">Contiene</span>`} <code>${escapeHtml(r.models.join(", "))}</code>`
         : `<span style="color:var(--muted); font-size:11px;">—</span>`;
@@ -1300,6 +1346,7 @@
       return `<tr>
         <td><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${r.color};margin-right:6px;"></span><strong>${escapeHtml(r.empresa)}</strong></td>
         <td>${escapeHtml(r.marca)} — ${escapeHtml(r.modelo)}</td>
+        <td>${bBadge}</td>
         <td>${mBadge}</td>
         <td>${cBadge}</td>
         <td style="font-size:11px; color:var(--muted);">${escapeHtml([r.proveedor, r.sim].filter(Boolean).join(" | ") || "—")}</td>
@@ -1316,6 +1363,8 @@
     const empresa = document.getElementById("rEmpresa").value.trim();
     const color = document.getElementById("rColor").value;
     const marca = document.getElementById("rMarca").value.trim();
+    const brandMatchMode = document.getElementById("rBrandMatchMode").value;
+    const brands = document.getElementById("rBrands").value.split(",").map(s => s.trim()).filter(Boolean);
     const modelo = document.getElementById("rModelo").value.trim();
     const modelMatchMode = document.getElementById("rModelMatchMode").value;
     const models = document.getElementById("rModels").value.split(",").map(s => s.trim()).filter(Boolean);
@@ -1324,12 +1373,12 @@
     const proveedor = document.getElementById("rProveedor").value.trim();
     const sim = document.getElementById("rSim").value.trim();
 
-    if (!empresa || !modelo || (codes.length === 0 && models.length === 0)) {
-      alert("Completá Empresa, Nombre visible y al menos un filtro de Modelo o Código.");
+    if (!empresa || !modelo || (brands.length === 0 && codes.length === 0 && models.length === 0)) {
+      alert("Completá Empresa, Nombre visible y al menos un filtro de Marca, Modelo o Código.");
       return;
     }
 
-    const payload = { id: id || ("r_" + Date.now()), empresa, color, marca, modelo, modelMatchMode, models, matchMode, codes, proveedor, sim };
+    const payload = { id: id || ("r_" + Date.now()), empresa, color, marca, brandMatchMode, brands, modelo, modelMatchMode, models, matchMode, codes, proveedor, sim };
     if (id) {
       const idx = rules.findIndex(r => r.id === id);
       if (idx >= 0) rules[idx] = payload;
@@ -1348,6 +1397,8 @@
     document.getElementById("editRuleId").value = "";
     document.getElementById("rEmpresa").value = "";
     document.getElementById("rMarca").value = "";
+    document.getElementById("rBrandMatchMode").value = "exact";
+    document.getElementById("rBrands").value = "";
     document.getElementById("rModelo").value = "";
     document.getElementById("rModelMatchMode").value = "exact";
     document.getElementById("rModels").value = "";
@@ -1365,6 +1416,8 @@
     document.getElementById("rEmpresa").value = r.empresa;
     document.getElementById("rColor").value = r.color || "#1e3a8a";
     document.getElementById("rMarca").value = r.marca;
+    document.getElementById("rBrandMatchMode").value = r.brandMatchMode || "exact";
+    document.getElementById("rBrands").value = (r.brands || []).join(", ");
     document.getElementById("rModelo").value = r.modelo;
     document.getElementById("rModelMatchMode").value = r.modelMatchMode || "exact";
     document.getElementById("rModels").value = (r.models || []).join(", ");
@@ -1387,6 +1440,8 @@
     clearRuleForm();
     document.getElementById("rEmpresa").value = prov.split(" ")[0] || "";
     document.getElementById("rMarca").value = marca;
+    document.getElementById("rBrands").value = marca || "";
+    document.getElementById("rBrandMatchMode").value = "exact";
     document.getElementById("rModelo").value = modelo;
     document.getElementById("rModels").value = (modRaw && modRaw !== "SIN MODELO") ? modRaw : "";
     document.getElementById("rCodes").value = code;
@@ -1419,13 +1474,7 @@
       try {
         const parsed = JSON.parse(evt.target.result);
         if (!Array.isArray(parsed)) throw new Error("Formato inválido");
-        rules = parsed.map(r => ({
-          ...r,
-          models: Array.isArray(r.models) ? r.models : [],
-          modelMatchMode: r.modelMatchMode || "exact",
-          codes: Array.isArray(r.codes) ? r.codes : [],
-          matchMode: r.matchMode || "exact"
-        }));
+        rules = parsed.map(normalizeRule);
         persistRules();
         renderAll();
         showToast("Diccionario importado");
