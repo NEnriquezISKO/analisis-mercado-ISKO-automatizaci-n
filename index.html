@@ -1746,7 +1746,7 @@
         const r = g.rule;
         const hideBtn = r.hidden
           ? `<button class="btn-sm" title="Volver a mostrar esta fila" onclick="toggleHideRule('${r.id}')">👁 Mostrar</button>`
-          : `<button class="audit-btn" title="Ocultar esta fila momentáneamente" onclick="toggleHideRule('${r.id}')">🙈</button>`;
+          : `<button class="audit-btn" title="Ocultar esta fila momentáneamente" onclick="toggleHideRule('${r.id}')">Ocultar</button>`;
 
         html += `<tr class="${r.hidden ? 'row-hidden' : ''}">`;
         if (!renderedComp.has(r.empresa)) {
