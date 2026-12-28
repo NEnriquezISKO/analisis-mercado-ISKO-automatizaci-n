@@ -90,6 +90,11 @@
     .btn-danger { color: var(--danger); border-color: #fecaca; background: #fef2f2; }
     .btn-danger:hover { background: #fee2e2; }
     .btn-sm { padding: 4px 8px; font-size: 11.5px; }
+    .btn-toggle-active {
+      background: #eef2ff;
+      color: var(--primary);
+      border-color: #a5b4fc;
+    }
 
     /* Paneles de Paso 1 y Paso 2 */
     .steps-grid {
@@ -293,6 +298,13 @@
       gap: 8px;
     }
     .tab-group { display: flex; }
+    .tab-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding: 6px 0;
+    }
     .tab {
       padding: 12px 16px;
       font-weight: 600;
@@ -351,6 +363,10 @@
       font-size: 12.5px;
       min-width: 120px;
     }
+    tr.row-hidden td:not(.company-cell) {
+      opacity: 0.52;
+      background: #f8fafc;
+    }
     .auto-hint {
       display: inline-block;
       font-size: 10px;
@@ -370,10 +386,17 @@
     .model-title, .brand-title {
       display: flex;
       align-items: center;
+      justify-content: space-between;
       gap: 4px;
       font-weight: 600;
       color: #0f172a;
       margin-bottom: 4px;
+    }
+    .model-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      flex-shrink: 0;
     }
     .code-chips {
       display: flex;
@@ -680,7 +703,12 @@
           Sin Clasificar <span class="badge badge-warn" id="unclBadge">0</span>
         </div>
       </div>
-      <div style="font-size:11.5px; color:var(--muted);" id="periodSummary">Sin archivo cargado</div>
+      <div class="tab-right">
+        <button class="btn-sm" id="btnHideZeros" onclick="hideAllZeroRows()" style="display:none;" title="Ocultar todas las filas que no tuvieron movimientos (todo en 0)">🙈 Ocultar en 0</button>
+        <button class="btn-sm" id="btnToggleHidden" onclick="toggleShowHidden()" style="display:none;"></button>
+        <button class="btn-sm" id="btnUnhideAll" onclick="unhideAllRules()" style="display:none;" title="Volver a mostrar todas las filas ocultas">Mostrar todas</button>
+        <div style="font-size:11.5px; color:var(--muted);" id="periodSummary">Sin archivo cargado</div>
+      </div>
     </div>
 
     <div id="tabComparative" class="table-wrap">
@@ -849,9 +877,17 @@
   let lastExportMatrix = [];
   let lastComputed = new Map();
   let openInlineEditor = null; // { ruleId, field: 'brands' | 'models' | 'codes' }
+  let showHiddenRows = false;
 
   const FIELD_LABELS = { brands: "Marca", models: "Modelo", codes: "Código" };
   const MODE_KEYS = { brands: "brandMatchMode", models: "modelMatchMode", codes: "matchMode" };
+
+  // Devuelve el último mes calendario vencido respecto a la fecha actual del navegador
+  function getLastClosedCalendarPeriod() {
+    const now = new Date();
+    const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    return { year: prev.getFullYear(), monthIdx: prev.getMonth() };
+  }
 
   function normalizeRule(r) {
     return {
@@ -863,7 +899,8 @@
       codes: Array.isArray(r.codes) ? r.codes : [],
       matchMode: r.matchMode || "exact",
       proveedor: typeof r.proveedor === "string" ? r.proveedor : "",
-      sim: typeof r.sim === "string" ? r.sim : ""
+      sim: typeof r.sim === "string" ? r.sim : "",
+      hidden: Boolean(r.hidden)
     };
   }
 
@@ -956,10 +993,12 @@
       summaryEl.innerHTML = `Todavía no tenés perfiles creados. Hacé clic en <strong>+ Nuevo</strong> o <strong>Importar Perfil (.json)</strong> para empezar en blanco.`;
     } else {
       const companiesCount = new Set(active.rules.map(r => norm(r.empresa)).filter(Boolean)).size;
+      const hiddenCount = active.rules.filter(r => r.hidden).length;
       if (active.rules.length === 0) {
         summaryEl.innerHTML = `Perfil activo: <strong>${escapeHtml(active.name)}</strong> — <em>vacío (0 productos)</em>. Hacé clic en <strong>+ Cargar / Editar Productos</strong> para agregar tus marcas y códigos.`;
       } else {
-        summaryEl.innerHTML = `Perfil activo: <strong>${escapeHtml(active.name)}</strong> — ${active.rules.length} producto${active.rules.length === 1 ? "" : "s"} en ${companiesCount} empresa${companiesCount === 1 ? "" : "s"}.`;
+        const hiddenTxt = hiddenCount > 0 ? ` · ${hiddenCount} oculta${hiddenCount === 1 ? "" : "s"}` : "";
+        summaryEl.innerHTML = `Perfil activo: <strong>${escapeHtml(active.name)}</strong> — ${active.rules.length} producto${active.rules.length === 1 ? "" : "s"} en ${companiesCount} empresa${companiesCount === 1 ? "" : "s"}${hiddenTxt}.`;
       }
     }
   }
@@ -984,6 +1023,7 @@
     profiles.push(p);
     activeProfileId = p.id;
     openInlineEditor = null;
+    showHiddenRows = false;
     persistState();
     renderAll();
     showToast(`Perfil "${p.name}" creado en blanco`);
@@ -993,6 +1033,7 @@
     if (!id || !profiles.some(p => p.id === id)) return;
     activeProfileId = id;
     openInlineEditor = null;
+    showHiddenRows = false;
     persistState();
     renderAll();
     const active = getActiveProfile();
@@ -1051,6 +1092,63 @@
     renderRulesTable();
     renderAll();
     showToast("Productos del perfil vaciados");
+  }
+
+  // Funciones para ocultar / mostrar filas
+  function toggleHideRule(ruleId) {
+    const rule = getActiveRules().find(r => r.id === ruleId);
+    if (!rule) return;
+    rule.hidden = !rule.hidden;
+    persistState();
+    renderAll();
+    showToast(rule.hidden ? `Fila "${rule.modelo}" ocultada` : `Fila "${rule.modelo}" visible nuevamente`);
+  }
+
+  function toggleShowHidden() {
+    showHiddenRows = !showHiddenRows;
+    renderAll();
+  }
+
+  function hideAllZeroRows() {
+    const rules = getActiveRules();
+    let count = 0;
+    for (const r of rules) {
+      if (r.hidden) continue;
+      const data = lastComputed.get(r.id);
+      if (!data) continue;
+      const hasMovement =
+        data.s0.qty !== 0 ||
+        data.s1.qty !== 0 ||
+        data.s2.qty !== 0 ||
+        data.sYtd.qty !== 0 ||
+        data.sPy.qty !== 0;
+      if (!hasMovement) {
+        r.hidden = true;
+        count++;
+      }
+    }
+    if (count === 0) {
+      showToast("No hay filas visibles con todo en 0");
+      return;
+    }
+    persistState();
+    renderAll();
+    showToast(`${count} fila${count === 1 ? "" : "s"} en 0 ocultada${count === 1 ? "" : "s"}`);
+  }
+
+  function unhideAllRules() {
+    const rules = getActiveRules();
+    let count = 0;
+    for (const r of rules) {
+      if (r.hidden) {
+        r.hidden = false;
+        count++;
+      }
+    }
+    showHiddenRows = false;
+    persistState();
+    renderAll();
+    showToast(`${count} fila${count === 1 ? "" : "s"} restaurada${count === 1 ? "" : "s"}`);
   }
 
   function showToast(msg) {
@@ -1253,19 +1351,20 @@
   }
 
   function populateSelectors() {
-    const years = [...new Set(rawRows.map(r => r.year))].sort((a, b) => b - a);
+    const cal = getLastClosedCalendarPeriod();
+    const yearsSet = new Set(rawRows.map(r => r.year));
+    yearsSet.add(cal.year);
+    const years = [...yearsSet].sort((a, b) => b - a);
+
     const ySel = document.getElementById("cutoffYear");
     ySel.innerHTML = years.map(y => `<option value="${y}">${y}</option>`).join("");
 
     const mSel = document.getElementById("cutoffMonth");
     mSel.innerHTML = MONTHS.map((m, i) => `<option value="${i}">${m}</option>`).join("");
 
-    if (years.length > 0) {
-      const maxYear = years[0];
-      const maxMonth = Math.max(...rawRows.filter(r => r.year === maxYear).map(r => r.monthIdx));
-      ySel.value = String(maxYear);
-      mSel.value = String(maxMonth);
-    }
+    // Siempre arranca en el último mes calendario vencido
+    ySel.value = String(cal.year);
+    mSel.value = String(cal.monthIdx);
 
     const origs = [...new Set(rawRows.map(r => r.origen).filter(Boolean))].sort();
     const oSel = document.getElementById("originFilter");
@@ -1387,10 +1486,16 @@
     const rules = getActiveRules();
     const ySel = document.getElementById("cutoffYear");
     const mSel = document.getElementById("cutoffMonth");
+    const btnHideZeros = document.getElementById("btnHideZeros");
+    const btnToggleHidden = document.getElementById("btnToggleHidden");
+    const btnUnhideAll = document.getElementById("btnUnhideAll");
 
     if (rawRows.length === 0 || !ySel.value) {
       lastExportMatrix = [];
       lastComputed = new Map();
+      btnHideZeros.style.display = "none";
+      btnToggleHidden.style.display = "none";
+      btnUnhideAll.style.display = "none";
       document.getElementById("kpiLastMonth").textContent = "0";
       document.getElementById("kpiLastMonthSub").textContent = "—";
       document.getElementById("kpiYtd").textContent = "0";
@@ -1433,13 +1538,21 @@
     let totalLastMonth = 0, totalYtd = 0, matchedInPeriod = 0;
     lastComputed = new Map();
 
+    const hiddenCount = rules.filter(r => r.hidden).length;
+    btnHideZeros.style.display = rules.length > 0 ? "inline-flex" : "none";
+    if (hiddenCount > 0) {
+      btnToggleHidden.style.display = "inline-flex";
+      btnToggleHidden.textContent = showHiddenRows ? `Ocultar (${hiddenCount})` : `👁 Mostrar ocultas (${hiddenCount})`;
+      btnToggleHidden.classList.toggle("btn-toggle-active", showHiddenRows);
+      btnUnhideAll.style.display = "inline-flex";
+    } else {
+      btnToggleHidden.style.display = "none";
+      btnUnhideAll.style.display = "none";
+      showHiddenRows = false;
+    }
+
     const groupedRows = [];
     for (const rule of rules) {
-      if (q) {
-        const hay = norm([rule.empresa, rule.proveedor, rule.marca, ...(rule.brands || []), rule.modelo, ...(rule.models || []), ...(rule.codes || [])].join(" "));
-        if (!hay.includes(q)) continue;
-      }
-
       const rMatches = filteredBase.filter(r => matchesRule(r, rule));
       const m0Rows = rMatches.filter(r => r.year === p0.year && r.monthIdx === p0.monthIdx);
       const m1Rows = rMatches.filter(r => r.year === p1.year && r.monthIdx === p1.monthIdx);
@@ -1447,6 +1560,7 @@
       const ytdRows = rMatches.filter(r => r.year === cy && r.monthIdx <= cm);
       const pyRows = rMatches.filter(r => r.year === prevYear);
 
+      // Siempre se marcan como clasificadas para no inflar "Sin Clasificar" al ocultar una fila
       ytdRows.forEach(r => matchedIds.add(r));
 
       const s0 = calcStats(m0Rows);
@@ -1455,11 +1569,20 @@
       const sYtd = calcStats(ytdRows);
       const sPy = calcStats(pyRows);
 
+      lastComputed.set(rule.id, { rule, s0, s1, s2, sYtd, sPy });
+
+      // Si está oculta y no está activado "Mostrar ocultas", no la dibujamos ni exportamos
+      if (rule.hidden && !showHiddenRows) continue;
+
+      if (q) {
+        const hay = norm([rule.empresa, rule.proveedor, rule.marca, ...(rule.brands || []), rule.modelo, ...(rule.models || []), ...(rule.codes || [])].join(" "));
+        if (!hay.includes(q)) continue;
+      }
+
       totalLastMonth += s0.qty;
       totalYtd += sYtd.qty;
       matchedInPeriod += ytdRows.length;
 
-      lastComputed.set(rule.id, { rule, s0, s1, s2, sYtd, sPy });
       groupedRows.push({ rule, s0, s1, s2, sYtd, sPy });
     }
 
@@ -1484,6 +1607,12 @@
             <button class="btn-primary" onclick="openRulesModal()">+ Cargar productos ahora</button>
           </div>
         </div>`;
+    } else if (groupedRows.length === 0) {
+      lastExportMatrix = [];
+      const msg = (hiddenCount > 0 && !q)
+        ? `Todas las filas de este perfil están ocultas (${hiddenCount}). Hacé clic en <strong>Mostrar ocultas (${hiddenCount})</strong> o <strong>Mostrar todas</strong> para volver a verlas.`
+        : `No hay productos que coincidan con el filtro rápido.`;
+      document.getElementById("tabComparative").innerHTML = `<div class="empty-state">${msg}</div>`;
     } else {
       const companyCounts = {};
       groupedRows.forEach(g => companyCounts[g.rule.empresa] = (companyCounts[g.rule.empresa] || 0) + 1);
@@ -1523,7 +1652,11 @@
 
       for (const g of groupedRows) {
         const r = g.rule;
-        html += `<tr>`;
+        const hideBtn = r.hidden
+          ? `<button class="btn-sm" title="Volver a mostrar esta fila" onclick="toggleHideRule('${r.id}')">👁 Mostrar</button>`
+          : `<button class="audit-btn" title="Ocultar esta fila momentáneamente" onclick="toggleHideRule('${r.id}')">🙈</button>`;
+
+        html += `<tr class="${r.hidden ? 'row-hidden' : ''}">`;
         if (!renderedComp.has(r.empresa)) {
           renderedComp.add(r.empresa);
           html += `<td class="company-cell" rowspan="${companyCounts[r.empresa]}" style="background:${r.color || '#334155'}">${escapeHtml(r.empresa)}</td>`;
@@ -1536,7 +1669,10 @@
           <td class="model-cell">
             <div class="model-title">
               <span>${escapeHtml(r.modelo)}</span>
-              <button class="audit-btn" title="Auditar filas ${cy} YTD" onclick="openAudit('${r.id}', 'sYtd')">🔍</button>
+              <span class="model-actions">
+                <button class="audit-btn" title="Auditar filas ${cy} YTD" onclick="openAudit('${r.id}', 'sYtd')">🔍</button>
+                ${hideBtn}
+              </span>
             </div>
             ${buildFilterChips(r, "models", "model-chip", "Modelo(s) separados por coma", false)}
           </td>
@@ -1574,7 +1710,7 @@
         ]);
       }
       html += `</tbody></table>`;
-      document.getElementById("tabComparative").innerHTML = groupedRows.length ? html : `<div class="empty-state">No hay productos que coincidan con el filtro rápido.</div>`;
+      document.getElementById("tabComparative").innerHTML = html;
     }
 
     // Renderizar tabla Sin Clasificar (primeros 300 para fluidez)
@@ -1708,7 +1844,7 @@
       return `<tr>
         <td><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${r.color};margin-right:6px;"></span><strong>${escapeHtml(r.empresa)}</strong></td>
         <td>${pTxt}</td>
-        <td>${escapeHtml(r.marca)} — ${escapeHtml(r.modelo)}</td>
+        <td>${escapeHtml(r.marca)} — ${escapeHtml(r.modelo)} ${r.hidden ? '<span class="auto-hint">Oculta</span>' : ''}</td>
         <td>${bBadge}</td>
         <td>${mBadge}</td>
         <td>${cBadge}</td>
@@ -1744,7 +1880,14 @@
       return;
     }
 
-    const payload = { id: id || ("r_" + Date.now()), empresa, color, proveedor, marca, brandMatchMode, brands, modelo, modelMatchMode, models, matchMode, codes, sim };
+    const existing = id ? active.rules.find(r => r.id === id) : null;
+    const payload = {
+      id: id || ("r_" + Date.now()),
+      empresa, color, proveedor, marca, brandMatchMode, brands,
+      modelo, modelMatchMode, models, matchMode, codes, sim,
+      hidden: existing ? Boolean(existing.hidden) : false
+    };
+
     if (id) {
       const idx = active.rules.findIndex(r => r.id === id);
       if (idx >= 0) active.rules[idx] = payload;
