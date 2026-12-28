@@ -82,6 +82,7 @@
       transition: background 0.15s, border-color 0.15s;
     }
     button:hover { background: #f8fafc; border-color: #cbd5e1; }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
     .btn-primary { background: var(--primary); color: #fff; border-color: var(--primary); }
     .btn-primary:hover { background: var(--primary-hover); }
     .btn-success { background: var(--success); color: #fff; border-color: var(--success); }
@@ -90,15 +91,107 @@
     .btn-danger:hover { background: #fee2e2; }
     .btn-sm { padding: 4px 8px; font-size: 11.5px; }
 
+    /* Paneles de Paso 1 y Paso 2 */
+    .steps-grid {
+      display: grid;
+      grid-template-columns: 1.05fr 1fr;
+      gap: 14px;
+      margin-bottom: 16px;
+    }
+    @media (max-width: 960px) {
+      .steps-grid { grid-template-columns: 1fr; }
+    }
+    .step-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .step-card.highlight {
+      border-color: #c7d2fe;
+      background: linear-gradient(180deg, #eef2ff 0%, #ffffff 48%);
+    }
+    .step-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .step-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 14px;
+      font-weight: 700;
+      color: #0f172a;
+    }
+    .step-num {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: var(--primary);
+      color: #fff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .step-desc {
+      margin: 0;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.4;
+    }
+    .profile-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .profile-row select, .profile-row input {
+      height: 35px;
+      padding: 0 10px;
+      border-radius: 7px;
+      border: 1px solid #cbd5e1;
+      font-size: 12.5px;
+      background: #fff;
+      color: var(--text);
+      flex: 1;
+      min-width: 180px;
+    }
+    .profile-summary {
+      font-size: 12px;
+      color: #334155;
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 11px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
     /* Zona de carga */
     .dropzone {
       background: var(--surface);
       border: 2px dashed #cbd5e1;
-      border-radius: var(--radius);
-      padding: 20px;
+      border-radius: 9px;
+      padding: 18px 16px;
       text-align: center;
       cursor: pointer;
-      margin-bottom: 16px;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
       transition: border-color 0.15s, background 0.15s;
     }
     .dropzone.dragover {
@@ -179,7 +272,7 @@
       color: var(--text);
       min-width: 120px;
     }
-    .field input.search { min-width: 220px; }
+    .field input.search { min-width: 210px; }
 
     /* Tabs y Card de Tabla */
     .card {
@@ -454,22 +547,56 @@
   </div>
   <div class="header-actions">
     <button onclick="openRulesModal()">⚙️ Gestionar Productos (<span id="rulesCount">0</span>)</button>
-    <button onclick="exportRulesJson()">⬇️ Exportar Diccionario</button>
-    <button onclick="document.getElementById('importJsonInput').click()">⬆️ Importar Diccionario</button>
-    <input type="file" id="importJsonInput" accept=".json" style="display:none" onchange="importRulesJson(event)" />
+    <button onclick="exportActiveProfileJson()" title="Exportar solo el perfil activo">⬇️ Exportar Perfil</button>
+    <button onclick="exportAllProfilesJson()" title="Exportar todos los perfiles juntos">💾 Backup Todos</button>
+    <button onclick="document.getElementById('importJsonInput').click()">⬆️ Importar Perfil (.json)</button>
+    <input type="file" id="importJsonInput" accept=".json" style="display:none" onchange="importProfilesJson(event)" />
   </div>
 </header>
 
 <div class="container">
-  <!-- Zona de carga -->
-  <div class="dropzone" id="dropzone" onclick="document.getElementById('fileInput').click()">
-    <input type="file" id="fileInput" accept=".xlsx,.xls,.csv" style="display:none" onchange="handleFile(event)" />
-    <div style="font-size:22px; margin-bottom:4px;">📂</div>
-    <div>Arrastrá tu archivo <strong>"Crudo"</strong> aquí o hacé clic para seleccionarlo</div>
-    <div style="color:var(--muted); font-size:11.5px; margin-top:4px;">
-      Columnas leídas: A (Proveedor) · B (Año) · C (Mes) · G (Posición SIM) · I (Origen) · M (Cantidad) · R (Precio US$) · U (Marca) · V (Modelo) · X (Código) · AA (Detalle)
+  <!-- Paso 1 y Paso 2 -->
+  <div class="steps-grid">
+    <div class="step-card highlight">
+      <div class="step-header">
+        <div class="step-title">
+          <span class="step-num">1</span>
+          Configurá tu Perfil de Análisis
+        </div>
+        <button class="btn-sm btn-primary" onclick="openRulesModal()">+ Cargar / Editar Productos</button>
+      </div>
+      <p class="step-desc">
+        Elegí un perfil guardado, creá uno nuevo en blanco (ej: <em>Lentes Galaxy</em>, <em>Monofocales</em>, <em>Rango Extendido</em>) o importá un archivo <code>.json</code> antes de subir el Crudo.
+      </p>
+      <div class="profile-row" id="profileControls">
+        <select id="profileSelectStep" onchange="switchProfile(this.value)"></select>
+        <button class="btn-sm" onclick="createNewProfile()" title="Crear nuevo perfil vacío">+ Nuevo</button>
+        <button class="btn-sm" onclick="duplicateActiveProfile()" title="Duplicar perfil actual" id="btnDupProfile">Duplicar</button>
+        <button class="btn-sm" onclick="renameActiveProfile()" title="Renombrar perfil actual" id="btnRenameProfile">Renombrar</button>
+        <button class="btn-sm btn-danger" onclick="deleteActiveProfile()" title="Eliminar perfil actual" id="btnDelProfile">Borrar</button>
+      </div>
+      <div class="profile-summary" id="profileSummaryBox">
+        <span id="profileSummaryText">Todavía no tenés productos configurados. Creá un perfil o importá un diccionario <code>.json</code>.</span>
+      </div>
     </div>
-    <div id="fileStatus"></div>
+
+    <div class="step-card">
+      <div class="step-header">
+        <div class="step-title">
+          <span class="step-num">2</span>
+          Subí el archivo "Crudo"
+        </div>
+      </div>
+      <div class="dropzone" id="dropzone" onclick="document.getElementById('fileInput').click()">
+        <input type="file" id="fileInput" accept=".xlsx,.xls,.csv" style="display:none" onchange="handleFile(event)" />
+        <div style="font-size:22px; margin-bottom:4px;">📂</div>
+        <div>Arrastrá tu archivo <strong>"Crudo"</strong> aquí o hacé clic para seleccionarlo</div>
+        <div style="color:var(--muted); font-size:11px; margin-top:4px;">
+          Columnas: A (Proveedor) · B (Año) · C (Mes) · G (Posición SIM) · I (Origen) · M (Cantidad) · R (Precio US$) · U (Marca) · V (Modelo) · X (Código) · AA (Detalle)
+        </div>
+        <div id="fileStatus"></div>
+      </div>
+    </div>
   </div>
 
   <!-- KPIs -->
@@ -499,6 +626,10 @@
   <!-- Barra de filtros -->
   <div class="toolbar">
     <div class="filters-left">
+      <div class="field">
+        <label>Perfil de análisis</label>
+        <select id="profileSelectBar" onchange="switchProfile(this.value)" style="min-width:190px; border-color:#a5b4fc; background:#eef2ff; font-weight:600;"></select>
+      </div>
       <div class="field">
         <label>Año de corte</label>
         <select id="cutoffYear" onchange="renderAll()"></select>
@@ -544,7 +675,10 @@
     </div>
 
     <div id="tabComparative" class="table-wrap">
-      <div class="empty-state">Cargá tu archivo <strong>Crudo (.xlsx / .xls / .csv)</strong> arriba para ver el análisis.</div>
+      <div class="empty-state">
+        <strong>Paso 1:</strong> Creá o importá un perfil con tus productos en <strong>Gestionar Productos</strong>.<br />
+        <strong>Paso 2:</strong> Cargá tu archivo <strong>Crudo (.xlsx / .xls / .csv)</strong> arriba para ver el análisis.
+      </div>
     </div>
 
     <div id="tabUnclassified" class="table-wrap" style="display:none;">
@@ -557,7 +691,7 @@
 <div class="modal-backdrop" id="rulesModal">
   <div class="modal">
     <div class="modal-header">
-      <h2>Gestionar Productos y Reglas de Cruce</h2>
+      <h2 id="rulesModalTitle">Gestionar Productos del Perfil</h2>
       <button class="btn-sm" onclick="closeModal('rulesModal')">✕ Cerrar</button>
     </div>
     <div class="modal-body">
@@ -645,7 +779,7 @@
       </div>
     </div>
     <div class="modal-footer">
-      <button class="btn-danger btn-sm" onclick="resetDefaultRules()">Restaurar reglas por defecto</button>
+      <button class="btn-danger btn-sm" onclick="clearProfileRules()">Vaciar productos de este perfil</button>
       <button class="btn-primary" onclick="closeModal('rulesModal')">Listo</button>
     </div>
   </div>
@@ -695,29 +829,19 @@
     "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"
   ];
 
-  const DEFAULT_RULES = [
-    { id: "r1", empresa: "ISKO", color: "#16a34a", marca: "Rayner", brandMatchMode: "exact", brands: [], modelo: "EMV", modelMatchMode: "exact", models: [], matchMode: "contains", codes: ["RAO200E"], proveedor: "", sim: "" },
-    { id: "r2", empresa: "ISKO", color: "#16a34a", marca: "Rayner", brandMatchMode: "exact", brands: [], modelo: "EMV Tórica", modelMatchMode: "exact", models: [], matchMode: "contains", codes: ["RAO210T"], proveedor: "", sim: "" },
-    { id: "r3", empresa: "Rosinov (GSJ)", color: "#ea580c", marca: "Ophthalmo Pro", brandMatchMode: "exact", brands: [], modelo: "ZOE", modelMatchMode: "exact", models: [], matchMode: "contains", codes: ["ZOE"], proveedor: "", sim: "" },
-    { id: "r4", empresa: "Rosinov (GSJ)", color: "#ea580c", marca: "HANITA LENSES", brandMatchMode: "exact", brands: [], modelo: "EXTENDED", modelMatchMode: "exact", models: [], matchMode: "contains", codes: ["EXTEND SL EZ", "EXTEND SL EAZY"], proveedor: "", sim: "" },
-    { id: "r5", empresa: "Rosinov (GSJ)", color: "#ea580c", marca: "HANITA LENSES", brandMatchMode: "exact", brands: [], modelo: "EXTENDED TORIC", modelMatchMode: "exact", models: [], matchMode: "contains", codes: ["EXTEND TORIC EASY"], proveedor: "", sim: "" },
-    { id: "r6", empresa: "Alcon", color: "#1d4ed8", marca: "Alcon", brandMatchMode: "contains", brands: ["CLAREON VIVITY"], modelo: "Clareon Vivity", modelMatchMode: "exact", models: [], matchMode: "contains", codes: ["CNWET", "CNAET"], proveedor: "", sim: "" },
-    { id: "r7", empresa: "Alcon", color: "#1d4ed8", marca: "Alcon", brandMatchMode: "exact", brands: [], modelo: "Clareon Vivity Tórica", modelMatchMode: "exact", models: [], matchMode: "contains", codes: ["CNATT"], proveedor: "", sim: "" },
-    { id: "r8", empresa: "Astatec", color: "#7e22ce", marca: "Zeiss", brandMatchMode: "exact", brands: [], modelo: "AT LARA 829MP", modelMatchMode: "exact", models: [], matchMode: "contains", codes: ["AT LARA 829MP"], proveedor: "", sim: "" },
-    { id: "r9", empresa: "Astatec", color: "#7e22ce", marca: "Zeiss", brandMatchMode: "exact", brands: [], modelo: "AT LARA toric 929M/MP", modelMatchMode: "exact", models: [], matchMode: "contains", codes: ["AT LARA 929MP", "AT LARA TORIC"], proveedor: "", sim: "" },
-    { id: "r10", empresa: "MED", color: "#1e3a8a", marca: "Teleon", brandMatchMode: "exact", brands: [], modelo: "Acunex Vario", modelMatchMode: "exact", models: [], matchMode: "exact", codes: ["ACUNEX VARIO AN6V"], proveedor: "", sim: "" },
-    { id: "r11", empresa: "MED", color: "#1e3a8a", marca: "Teleon", brandMatchMode: "exact", brands: [], modelo: "LENTIS Comfort", modelMatchMode: "exact", models: [], matchMode: "contains", codes: ["LS-313 MF15"], proveedor: "", sim: "" },
-    { id: "r12", empresa: "MED", color: "#1e3a8a", marca: "Teleon", brandMatchMode: "exact", brands: [], modelo: "LENTIS Comfort Toric", modelMatchMode: "exact", models: [], matchMode: "contains", codes: ["LS-313 MF15 T0-T6"], proveedor: "", sim: "" },
-    { id: "r13", empresa: "Gamma Vision", color: "#db2777", marca: "Bausch&Lomb", brandMatchMode: "exact", brands: [], modelo: "IC-8", modelMatchMode: "exact", models: [], matchMode: "contains", codes: ["IC-8"], proveedor: "", sim: "" },
-    { id: "r14", empresa: "Gamma Vision", color: "#db2777", marca: "CareGroup", brandMatchMode: "exact", brands: [], modelo: "Magnificent", modelMatchMode: "exact", models: [], matchMode: "contains", codes: ["AS 6A"], proveedor: "", sim: "" }
-  ];
+  const PROFILES_STORAGE_KEY = "crudo_analyzer_profiles_v3";
+  const ACTIVE_PROFILE_KEY = "crudo_analyzer_active_profile_v3";
+  const LEGACY_STORAGE_KEY = "crudo_analyzer_rules_v2";
 
-  const STORAGE_KEY = "crudo_analyzer_rules_v2";
-  let rules = loadRules();
+  let profiles = [];
+  let activeProfileId = null;
   let rawRows = [];
   let lastExportMatrix = [];
   let lastComputed = new Map();
   let openInlineEditor = null; // { ruleId, field: 'brands' | 'models' | 'codes' }
+
+  const FIELD_LABELS = { brands: "Marca", models: "Modelo", codes: "Código" };
+  const MODE_KEYS = { brands: "brandMatchMode", models: "modelMatchMode", codes: "matchMode" };
 
   function normalizeRule(r) {
     return {
@@ -731,20 +855,191 @@
     };
   }
 
-  function loadRules() {
+  function loadState() {
     try {
-      const saved = localStorage.getItem(STORAGE_KEY);
+      const saved = localStorage.getItem(PROFILES_STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) return parsed.map(normalizeRule);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          profiles = parsed.map(p => ({
+            id: p.id || ("p_" + Date.now() + "_" + Math.random().toString(16).slice(2)),
+            name: String(p.name || "Perfil sin nombre"),
+            rules: Array.isArray(p.rules) ? p.rules.map(normalizeRule) : []
+          }));
+          const savedActive = localStorage.getItem(ACTIVE_PROFILE_KEY);
+          activeProfileId = profiles.some(p => p.id === savedActive) ? savedActive : profiles[0].id;
+          return;
+        }
+      }
+
+      // Migración suave si el usuario ya tenía reglas en v2
+      const legacy = localStorage.getItem(LEGACY_STORAGE_KEY);
+      if (legacy) {
+        const legacyRules = JSON.parse(legacy);
+        if (Array.isArray(legacyRules) && legacyRules.length > 0) {
+          profiles = [{
+            id: "p_migrated_" + Date.now(),
+            name: "Mis productos importados",
+            rules: legacyRules.map(normalizeRule)
+          }];
+          activeProfileId = profiles[0].id;
+          persistState();
+          return;
+        }
       }
     } catch (e) {}
-    return JSON.parse(JSON.stringify(DEFAULT_RULES));
+
+    // Todo usuario nuevo arranca en blanco
+    profiles = [];
+    activeProfileId = null;
   }
 
-  function persistRules() {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(rules));
-    document.getElementById("rulesCount").textContent = rules.length;
+  function getActiveProfile() {
+    if (!activeProfileId) return null;
+    return profiles.find(p => p.id === activeProfileId) || null;
+  }
+
+  function getActiveRules() {
+    const p = getActiveProfile();
+    return p ? p.rules : [];
+  }
+
+  function persistState() {
+    localStorage.setItem(PROFILES_STORAGE_KEY, JSON.stringify(profiles));
+    if (activeProfileId) {
+      localStorage.setItem(ACTIVE_PROFILE_KEY, activeProfileId);
+    } else {
+      localStorage.removeItem(ACTIVE_PROFILE_KEY);
+    }
+    syncProfileUI();
+  }
+
+  function syncProfileUI() {
+    const stepSel = document.getElementById("profileSelectStep");
+    const barSel = document.getElementById("profileSelectBar");
+    const hasProfiles = profiles.length > 0;
+    const optionsHtml = hasProfiles
+      ? profiles.map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)} (${p.rules.length})</option>`).join("")
+      : `<option value="">Sin perfiles creados</option>`;
+
+    stepSel.innerHTML = optionsHtml;
+    barSel.innerHTML = optionsHtml;
+    stepSel.disabled = !hasProfiles;
+    barSel.disabled = !hasProfiles;
+
+    if (hasProfiles && activeProfileId) {
+      stepSel.value = activeProfileId;
+      barSel.value = activeProfileId;
+    }
+
+    document.getElementById("btnDupProfile").disabled = !hasProfiles;
+    document.getElementById("btnRenameProfile").disabled = !hasProfiles;
+    document.getElementById("btnDelProfile").disabled = !hasProfiles;
+
+    const active = getActiveProfile();
+    const rulesCount = active ? active.rules.length : 0;
+    document.getElementById("rulesCount").textContent = rulesCount;
+
+    const summaryEl = document.getElementById("profileSummaryText");
+    if (!active) {
+      summaryEl.innerHTML = `Todavía no tenés perfiles creados. Hacé clic en <strong>+ Nuevo</strong> o <strong>Importar Perfil (.json)</strong> para empezar en blanco.`;
+    } else {
+      const companiesCount = new Set(active.rules.map(r => norm(r.empresa)).filter(Boolean)).size;
+      if (active.rules.length === 0) {
+        summaryEl.innerHTML = `Perfil activo: <strong>${escapeHtml(active.name)}</strong> — <em>vacío (0 productos)</em>. Hacé clic en <strong>+ Cargar / Editar Productos</strong> para agregar tus marcas y códigos.`;
+      } else {
+        summaryEl.innerHTML = `Perfil activo: <strong>${escapeHtml(active.name)}</strong> — ${active.rules.length} producto${active.rules.length === 1 ? "" : "s"} en ${companiesCount} empresa${companiesCount === 1 ? "" : "s"}.`;
+      }
+    }
+  }
+
+  function ensureActiveProfileForEditing() {
+    let active = getActiveProfile();
+    if (!active) {
+      const name = prompt("¿Qué nombre le querés poner a este perfil de análisis?\n(Ej: Lentes Galaxy, Monofocales, Rango Extendido)", "Mi primer análisis");
+      if (!name || !name.trim()) return null;
+      active = { id: "p_" + Date.now(), name: name.trim(), rules: [] };
+      profiles.push(active);
+      activeProfileId = active.id;
+      persistState();
+    }
+    return active;
+  }
+
+  function createNewProfile() {
+    const name = prompt("Nombre del nuevo perfil de análisis:\n(Ej: Lentes Galaxy, Monofocales Tóricas, Equipos Médicos)");
+    if (!name || !name.trim()) return;
+    const p = { id: "p_" + Date.now(), name: name.trim(), rules: [] };
+    profiles.push(p);
+    activeProfileId = p.id;
+    openInlineEditor = null;
+    persistState();
+    renderAll();
+    showToast(`Perfil "${p.name}" creado en blanco`);
+  }
+
+  function switchProfile(id) {
+    if (!id || !profiles.some(p => p.id === id)) return;
+    activeProfileId = id;
+    openInlineEditor = null;
+    persistState();
+    renderAll();
+    const active = getActiveProfile();
+    if (active) showToast(`Perfil activo: ${active.name}`);
+  }
+
+  function duplicateActiveProfile() {
+    const active = getActiveProfile();
+    if (!active) return;
+    const name = prompt("Nombre para el perfil duplicado:", `${active.name} (copia)`);
+    if (!name || !name.trim()) return;
+    const copy = {
+      id: "p_" + Date.now(),
+      name: name.trim(),
+      rules: JSON.parse(JSON.stringify(active.rules)).map(r => ({
+        ...r,
+        id: "r_" + Date.now() + "_" + Math.random().toString(16).slice(2)
+      }))
+    };
+    profiles.push(copy);
+    activeProfileId = copy.id;
+    persistState();
+    renderAll();
+    showToast(`Perfil "${copy.name}" duplicado`);
+  }
+
+  function renameActiveProfile() {
+    const active = getActiveProfile();
+    if (!active) return;
+    const name = prompt("Nuevo nombre para el perfil:", active.name);
+    if (!name || !name.trim()) return;
+    active.name = name.trim();
+    persistState();
+    renderAll();
+    showToast("Nombre actualizado");
+  }
+
+  function deleteActiveProfile() {
+    const active = getActiveProfile();
+    if (!active) return;
+    if (!confirm(`¿Eliminar el perfil "${active.name}" y todos sus productos?`)) return;
+    profiles = profiles.filter(p => p.id !== active.id);
+    activeProfileId = profiles.length > 0 ? profiles[0].id : null;
+    openInlineEditor = null;
+    persistState();
+    renderAll();
+    showToast("Perfil eliminado");
+  }
+
+  function clearProfileRules() {
+    const active = getActiveProfile();
+    if (!active || active.rules.length === 0) return;
+    if (!confirm(`¿Vaciar todos los productos del perfil "${active.name}"?`)) return;
+    active.rules = [];
+    persistState();
+    renderRulesTable();
+    renderAll();
+    showToast("Productos del perfil vaciados");
   }
 
   function showToast(msg) {
@@ -809,17 +1104,6 @@
     return "$" + (n || 0).toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
 
-  const FIELD_LABELS = {
-    brands: "Marca",
-    models: "Modelo",
-    codes: "Código"
-  };
-  const MODE_KEYS = {
-    brands: "brandMatchMode",
-    models: "modelMatchMode",
-    codes: "matchMode"
-  };
-
   // Edición en línea de Marca, Modelo y Códigos
   function openInlineEditorFn(ruleId, field) {
     if (openInlineEditor && openInlineEditor.ruleId === ruleId && openInlineEditor.field === field) {
@@ -849,7 +1133,7 @@
       cancelInlineEditor();
       return;
     }
-    const rule = rules.find(r => r.id === ruleId);
+    const rule = getActiveRules().find(r => r.id === ruleId);
     if (!rule) return;
     rule[field] = Array.isArray(rule[field]) ? rule[field] : [];
     const existingNorm = new Set(rule[field].map(norm));
@@ -862,27 +1146,27 @@
       }
     }
     openInlineEditor = null;
-    persistRules();
+    persistState();
     renderAll();
     const label = FIELD_LABELS[field];
     showToast(count > 0 ? `${label} agregado y tabla recalculada` : `Ese ${label.toLowerCase()} ya estaba cargado`);
   }
 
   function removeInlineItem(ruleId, field, itemIndex) {
-    const rule = rules.find(r => r.id === ruleId);
+    const rule = getActiveRules().find(r => r.id === ruleId);
     if (!rule || !Array.isArray(rule[field])) return;
     rule[field].splice(itemIndex, 1);
-    persistRules();
+    persistState();
     renderAll();
     showToast(`${FIELD_LABELS[field]} quitado y tabla recalculada`);
   }
 
   function toggleMatchMode(ruleId, field) {
-    const rule = rules.find(r => r.id === ruleId);
+    const rule = getActiveRules().find(r => r.id === ruleId);
     if (!rule) return;
     const modeKey = MODE_KEYS[field];
     rule[modeKey] = (rule[modeKey] === "exact") ? "contains" : "exact";
-    persistRules();
+    persistState();
     renderAll();
     showToast(`Modo ${FIELD_LABELS[field]} cambiado a: ${rule[modeKey] === "exact" ? "Exacta" : "Contiene"}`);
   }
@@ -1066,10 +1350,30 @@
   }
 
   function renderAll() {
-    persistRules();
+    syncProfileUI();
+    const rules = getActiveRules();
     const ySel = document.getElementById("cutoffYear");
     const mSel = document.getElementById("cutoffMonth");
-    if (rawRows.length === 0 || !ySel.value) return;
+
+    if (rawRows.length === 0 || !ySel.value) {
+      lastExportMatrix = [];
+      lastComputed = new Map();
+      document.getElementById("kpiLastMonth").textContent = "0";
+      document.getElementById("kpiLastMonthSub").textContent = "—";
+      document.getElementById("kpiYtd").textContent = "0";
+      document.getElementById("kpiYtdSub").textContent = "—";
+      document.getElementById("kpiTotalRows").textContent = "0";
+      document.getElementById("kpiMatchedSub").textContent = "0 clasificados en período";
+      document.getElementById("kpiUnclassified").textContent = "0";
+      document.getElementById("unclBadge").textContent = "0";
+      document.getElementById("periodSummary").textContent = "Sin archivo cargado";
+      document.getElementById("tabComparative").innerHTML = `
+        <div class="empty-state">
+          <strong>Paso 1:</strong> Creá o importá un perfil con tus productos en <strong>Gestionar Productos</strong>.<br />
+          <strong>Paso 2:</strong> Cargá tu archivo <strong>Crudo (.xlsx / .xls / .csv)</strong> arriba para ver el análisis.
+        </div>`;
+      return;
+    }
 
     const cy = parseInt(ySel.value, 10);
     const cm = parseInt(mSel.value, 10);
@@ -1138,97 +1442,107 @@
     document.getElementById("kpiUnclassified").textContent = fmtInt(unclRows.length);
     document.getElementById("unclBadge").textContent = fmtInt(unclRows.length);
 
-    // Agrupar por empresa para rowspan visual
-    const companyCounts = {};
-    groupedRows.forEach(g => companyCounts[g.rule.empresa] = (companyCounts[g.rule.empresa] || 0) + 1);
-    const renderedComp = new Set();
-
-    let html = `<table>
-      <thead>
-        <tr>
-          <th rowspan="2">Empresa</th>
-          <th colspan="2">Producto</th>
-          <th rowspan="2">Códigos</th>
-          <th colspan="6" class="subhead">Último Trimestre</th>
-          <th colspan="2" class="ytd-head">${cy} hasta ${MONTHS[cm]}</th>
-          <th colspan="2" class="prev-head">${prevYear} Total</th>
-        </tr>
-        <tr>
-          <th>Marca</th>
-          <th>Modelo</th>
-          <th class="subhead" colspan="2">${MONTHS[p0.monthIdx]} ${p0.year}</th>
-          <th class="subhead" colspan="2">${MONTHS[p1.monthIdx]} ${p1.year}</th>
-          <th class="subhead" colspan="2">${MONTHS[p2.monthIdx]} ${p2.year}</th>
-          <th class="ytd-head">Cant.</th>
-          <th class="ytd-head">Precio US$</th>
-          <th class="prev-head">Cant.</th>
-          <th class="prev-head">Precio US$</th>
-        </tr>
-      </thead><tbody>`;
-
-    lastExportMatrix = [
-      ["Empresa", "Marca", "Modo Marca", "Filtros Marca", "Modelo", "Modo Modelo", "Filtros Modelo", "Modo Código", "Códigos",
-       `${MONTHS[p0.monthIdx]} ${p0.year} Unid.`, `${MONTHS[p0.monthIdx]} ${p0.year} Costo`,
-       `${MONTHS[p1.monthIdx]} ${p1.year} Unid.`, `${MONTHS[p1.monthIdx]} ${p1.year} Costo`,
-       `${MONTHS[p2.monthIdx]} ${p2.year} Unid.`, `${MONTHS[p2.monthIdx]} ${p2.year} Costo`,
-       `${cy} YTD Cant.`, `${cy} YTD Precio US$`,
-       `${prevYear} Total Cant.`, `${prevYear} Total Precio US$`]
-    ];
-
-    for (const g of groupedRows) {
-      const r = g.rule;
-
-      html += `<tr>`;
-      if (!renderedComp.has(r.empresa)) {
-        renderedComp.add(r.empresa);
-        html += `<td class="company-cell" rowspan="${companyCounts[r.empresa]}" style="background:${r.color || '#334155'}">${escapeHtml(r.empresa)}</td>`;
-      }
-      html += `
-        <td class="brand-cell">
-          <div class="brand-title"><span>${escapeHtml(r.marca)}</span></div>
-          ${buildFilterChips(r, "brands", "brand-chip", "Marca(s) separadas por coma", false)}
-        </td>
-        <td class="model-cell">
-          <div class="model-title">
-            <span>${escapeHtml(r.modelo)}</span>
-            <button class="audit-btn" title="Auditar filas ${cy} YTD" onclick="openAudit('${r.id}', 'sYtd')">🔍</button>
+    if (rules.length === 0) {
+      lastExportMatrix = [];
+      document.getElementById("tabComparative").innerHTML = `
+        <div class="empty-state">
+          Tu archivo <strong>Crudo</strong> ya está cargado (${fmtInt(filteredBase.length)} filas), pero el perfil actual no tiene productos.<br />
+          <div style="margin-top:12px;">
+            <button class="btn-primary" onclick="openRulesModal()">+ Cargar productos ahora</button>
           </div>
-          ${buildFilterChips(r, "models", "model-chip", "Modelo(s) separados por coma", false)}
-        </td>
-        <td class="code-cell">
-          ${buildFilterChips(r, "codes", "", "Código(s) separados por coma", true)}
-        </td>
-        <td class="num"><span class="clickable-qty" onclick="openAudit('${r.id}', 's0')">${fmtInt(g.s0.qty)}</span></td>
-        <td class="num">${fmtUsd(g.s0.cost)}</td>
-        <td class="num"><span class="clickable-qty" onclick="openAudit('${r.id}', 's1')">${fmtInt(g.s1.qty)}</span></td>
-        <td class="num">${fmtUsd(g.s1.cost)}</td>
-        <td class="num"><span class="clickable-qty" onclick="openAudit('${r.id}', 's2')">${fmtInt(g.s2.qty)}</span></td>
-        <td class="num">${fmtUsd(g.s2.cost)}</td>
-        <td class="num" style="background:#f8fafc;"><span class="clickable-qty" onclick="openAudit('${r.id}', 'sYtd')">${fmtInt(g.sYtd.qty)}</span></td>
-        <td class="num" style="background:#f8fafc; font-weight:700;">${fmtUsd(g.sYtd.cost)}</td>
-        <td class="num"><span class="clickable-qty" onclick="openAudit('${r.id}', 'sPy')">${fmtInt(g.sPy.qty)}</span></td>
-        <td class="num">${fmtUsd(g.sPy.cost)}</td>
-      </tr>`;
+        </div>`;
+    } else {
+      // Agrupar por empresa para rowspan visual
+      const companyCounts = {};
+      groupedRows.forEach(g => companyCounts[g.rule.empresa] = (companyCounts[g.rule.empresa] || 0) + 1);
+      const renderedComp = new Set();
 
-      lastExportMatrix.push([
-        r.empresa,
-        r.marca,
-        r.brandMatchMode === "exact" ? "Exacta" : "Contiene",
-        (r.brands || []).join(", "),
-        r.modelo,
-        r.modelMatchMode === "exact" ? "Exacta" : "Contiene",
-        (r.models || []).join(", "),
-        r.matchMode === "exact" ? "Exacta" : "Contiene",
-        (r.codes || []).join(", "),
-        g.s0.qty, Number(g.s0.cost.toFixed(2)),
-        g.s1.qty, Number(g.s1.cost.toFixed(2)),
-        g.s2.qty, Number(g.s2.cost.toFixed(2)),
-        g.sYtd.qty, Number(g.sYtd.cost.toFixed(2)),
-        g.sPy.qty, Number(g.sPy.cost.toFixed(2))
-      ]);
+      let html = `<table>
+        <thead>
+          <tr>
+            <th rowspan="2">Empresa</th>
+            <th colspan="2">Producto</th>
+            <th rowspan="2">Códigos</th>
+            <th colspan="6" class="subhead">Último Trimestre</th>
+            <th colspan="2" class="ytd-head">${cy} hasta ${MONTHS[cm]}</th>
+            <th colspan="2" class="prev-head">${prevYear} Total</th>
+          </tr>
+          <tr>
+            <th>Marca</th>
+            <th>Modelo</th>
+            <th class="subhead" colspan="2">${MONTHS[p0.monthIdx]} ${p0.year}</th>
+            <th class="subhead" colspan="2">${MONTHS[p1.monthIdx]} ${p1.year}</th>
+            <th class="subhead" colspan="2">${MONTHS[p2.monthIdx]} ${p2.year}</th>
+            <th class="ytd-head">Cant.</th>
+            <th class="ytd-head">Precio US$</th>
+            <th class="prev-head">Cant.</th>
+            <th class="prev-head">Precio US$</th>
+          </tr>
+        </thead><tbody>`;
+
+      lastExportMatrix = [
+        ["Empresa", "Marca", "Modo Marca", "Filtros Marca", "Modelo", "Modo Modelo", "Filtros Modelo", "Modo Código", "Códigos",
+         `${MONTHS[p0.monthIdx]} ${p0.year} Unid.`, `${MONTHS[p0.monthIdx]} ${p0.year} Costo`,
+         `${MONTHS[p1.monthIdx]} ${p1.year} Unid.`, `${MONTHS[p1.monthIdx]} ${p1.year} Costo`,
+         `${MONTHS[p2.monthIdx]} ${p2.year} Unid.`, `${MONTHS[p2.monthIdx]} ${p2.year} Costo`,
+         `${cy} YTD Cant.`, `${cy} YTD Precio US$`,
+         `${prevYear} Total Cant.`, `${prevYear} Total Precio US$`]
+      ];
+
+      for (const g of groupedRows) {
+        const r = g.rule;
+        html += `<tr>`;
+        if (!renderedComp.has(r.empresa)) {
+          renderedComp.add(r.empresa);
+          html += `<td class="company-cell" rowspan="${companyCounts[r.empresa]}" style="background:${r.color || '#334155'}">${escapeHtml(r.empresa)}</td>`;
+        }
+        html += `
+          <td class="brand-cell">
+            <div class="brand-title"><span>${escapeHtml(r.marca)}</span></div>
+            ${buildFilterChips(r, "brands", "brand-chip", "Marca(s) separadas por coma", false)}
+          </td>
+          <td class="model-cell">
+            <div class="model-title">
+              <span>${escapeHtml(r.modelo)}</span>
+              <button class="audit-btn" title="Auditar filas ${cy} YTD" onclick="openAudit('${r.id}', 'sYtd')">🔍</button>
+            </div>
+            ${buildFilterChips(r, "models", "model-chip", "Modelo(s) separados por coma", false)}
+          </td>
+          <td class="code-cell">
+            ${buildFilterChips(r, "codes", "", "Código(s) separados por coma", true)}
+          </td>
+          <td class="num"><span class="clickable-qty" onclick="openAudit('${r.id}', 's0')">${fmtInt(g.s0.qty)}</span></td>
+          <td class="num">${fmtUsd(g.s0.cost)}</td>
+          <td class="num"><span class="clickable-qty" onclick="openAudit('${r.id}', 's1')">${fmtInt(g.s1.qty)}</span></td>
+          <td class="num">${fmtUsd(g.s1.cost)}</td>
+          <td class="num"><span class="clickable-qty" onclick="openAudit('${r.id}', 's2')">${fmtInt(g.s2.qty)}</span></td>
+          <td class="num">${fmtUsd(g.s2.cost)}</td>
+          <td class="num" style="background:#f8fafc;"><span class="clickable-qty" onclick="openAudit('${r.id}', 'sYtd')">${fmtInt(g.sYtd.qty)}</span></td>
+          <td class="num" style="background:#f8fafc; font-weight:700;">${fmtUsd(g.sYtd.cost)}</td>
+          <td class="num"><span class="clickable-qty" onclick="openAudit('${r.id}', 'sPy')">${fmtInt(g.sPy.qty)}</span></td>
+          <td class="num">${fmtUsd(g.sPy.cost)}</td>
+        </tr>`;
+
+        lastExportMatrix.push([
+          r.empresa,
+          r.marca,
+          r.brandMatchMode === "exact" ? "Exacta" : "Contiene",
+          (r.brands || []).join(", "),
+          r.modelo,
+          r.modelMatchMode === "exact" ? "Exacta" : "Contiene",
+          (r.models || []).join(", "),
+          r.matchMode === "exact" ? "Exacta" : "Contiene",
+          (r.codes || []).join(", "),
+          g.s0.qty, Number(g.s0.cost.toFixed(2)),
+          g.s1.qty, Number(g.s1.cost.toFixed(2)),
+          g.s2.qty, Number(g.s2.cost.toFixed(2)),
+          g.sYtd.qty, Number(g.sYtd.cost.toFixed(2)),
+          g.sPy.qty, Number(g.sPy.cost.toFixed(2))
+        ]);
+      }
+      html += `</tbody></table>`;
+      document.getElementById("tabComparative").innerHTML = groupedRows.length ? html : `<div class="empty-state">No hay productos que coincidan con el filtro rápido.</div>`;
     }
-    html += `</tbody></table>`;
-    document.getElementById("tabComparative").innerHTML = groupedRows.length ? html : `<div class="empty-state">No hay productos que coincidan con el filtro rápido.</div>`;
 
     // Renderizar tabla Sin Clasificar (primeros 300 para fluidez)
     const sliceUncl = unclRows.slice(0, 300);
@@ -1325,6 +1639,9 @@
 
   // CRUD de reglas
   function openRulesModal() {
+    const active = ensureActiveProfileForEditing();
+    if (!active) return;
+    document.getElementById("rulesModalTitle").textContent = `Gestionar Productos — Perfil: ${active.name}`;
     renderRulesTable();
     document.getElementById("rulesModal").classList.add("open");
   }
@@ -1332,7 +1649,12 @@
     document.getElementById(id).classList.remove("open");
   }
   function renderRulesTable() {
+    const rules = getActiveRules();
     const tbody = document.getElementById("rulesTableBody");
+    if (rules.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="7" class="center" style="padding:24px; color:var(--muted);">Este perfil todavía no tiene productos cargados. Usá el formulario de arriba para agregar el primero.</td></tr>`;
+      return;
+    }
     tbody.innerHTML = rules.map(r => {
       const bBadge = (r.brands && r.brands.length)
         ? `${r.brandMatchMode === "exact" ? `<span class="badge badge-exact">Exacta</span>` : `<span class="badge badge-contains">Contiene</span>`} <code>${escapeHtml(r.brands.join(", "))}</code>`
@@ -1359,6 +1681,9 @@
   }
 
   function saveRule() {
+    const active = ensureActiveProfileForEditing();
+    if (!active) return;
+
     const id = document.getElementById("editRuleId").value;
     const empresa = document.getElementById("rEmpresa").value.trim();
     const color = document.getElementById("rColor").value;
@@ -1380,14 +1705,14 @@
 
     const payload = { id: id || ("r_" + Date.now()), empresa, color, marca, brandMatchMode, brands, modelo, modelMatchMode, models, matchMode, codes, proveedor, sim };
     if (id) {
-      const idx = rules.findIndex(r => r.id === id);
-      if (idx >= 0) rules[idx] = payload;
+      const idx = active.rules.findIndex(r => r.id === id);
+      if (idx >= 0) active.rules[idx] = payload;
     } else {
-      rules.push(payload);
+      active.rules.push(payload);
     }
 
     clearRuleForm();
-    persistRules();
+    persistState();
     renderRulesTable();
     renderAll();
     showToast("Regla guardada");
@@ -1410,7 +1735,7 @@
   }
 
   function editRule(id) {
-    const r = rules.find(x => x.id === id);
+    const r = getActiveRules().find(x => x.id === id);
     if (!r) return;
     document.getElementById("editRuleId").value = r.id;
     document.getElementById("rEmpresa").value = r.empresa;
@@ -1429,8 +1754,10 @@
   }
 
   function deleteRule(id) {
-    rules = rules.filter(r => r.id !== id);
-    persistRules();
+    const active = getActiveProfile();
+    if (!active) return;
+    active.rules = active.rules.filter(r => r.id !== id);
+    persistState();
     renderRulesTable();
     renderAll();
   }
@@ -1449,35 +1776,95 @@
     document.getElementById("rMatchMode").value = "exact";
   }
 
-  function resetDefaultRules() {
-    if (!confirm("¿Restaurar el diccionario inicial de productos?")) return;
-    rules = JSON.parse(JSON.stringify(DEFAULT_RULES));
-    persistRules();
-    renderRulesTable();
-    renderAll();
-    showToast("Diccionario restaurado");
+  function slugify(name) {
+    return String(name || "perfil").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "") || "perfil";
   }
 
-  function exportRulesJson() {
-    const blob = new Blob([JSON.stringify(rules, null, 2)], { type: "application/json" });
+  function exportActiveProfileJson() {
+    const active = getActiveProfile();
+    if (!active) {
+      alert("No hay ningún perfil activo para exportar.");
+      return;
+    }
+    const payload = { version: 3, type: "single_profile", profile: active };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = "diccionario_productos.json";
+    a.download = `perfil_${slugify(active.name)}.json`;
     a.click();
+    showToast(`Perfil "${active.name}" exportado`);
   }
 
-  function importRulesJson(e) {
+  function exportAllProfilesJson() {
+    if (profiles.length === 0) {
+      alert("Todavía no hay perfiles para exportar.");
+      return;
+    }
+    const payload = { version: 3, type: "all_profiles", profiles };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "backup_todos_los_perfiles.json";
+    a.click();
+    showToast("Backup de todos los perfiles exportado");
+  }
+
+  function importProfilesJson(e) {
     const file = e.target.files[0];
+    e.target.value = "";
     if (!file) return;
     const reader = new FileReader();
     reader.onload = evt => {
       try {
         const parsed = JSON.parse(evt.target.result);
-        if (!Array.isArray(parsed)) throw new Error("Formato inválido");
-        rules = parsed.map(normalizeRule);
-        persistRules();
-        renderAll();
-        showToast("Diccionario importado");
+        const defaultName = file.name.replace(/\.json$/i, "").replace(/^perfil_/, "").replace(/_/g, " ") || "Perfil importado";
+
+        if (parsed && parsed.type === "all_profiles" && Array.isArray(parsed.profiles)) {
+          parsed.profiles.forEach(p => {
+            profiles.push({
+              id: "p_" + Date.now() + "_" + Math.random().toString(16).slice(2),
+              name: p.name || defaultName,
+              rules: Array.isArray(p.rules) ? p.rules.map(normalizeRule) : []
+            });
+          });
+          activeProfileId = profiles[profiles.length - 1].id;
+          persistState();
+          renderAll();
+          showToast(`${parsed.profiles.length} perfil(es) importados`);
+          return;
+        }
+
+        if (parsed && parsed.type === "single_profile" && parsed.profile) {
+          const newP = {
+            id: "p_" + Date.now() + "_" + Math.random().toString(16).slice(2),
+            name: parsed.profile.name || defaultName,
+            rules: Array.isArray(parsed.profile.rules) ? parsed.profile.rules.map(normalizeRule) : []
+          };
+          profiles.push(newP);
+          activeProfileId = newP.id;
+          persistState();
+          renderAll();
+          showToast(`Perfil "${newP.name}" importado`);
+          return;
+        }
+
+        // Compatibilidad con diccionarios antiguos (array simple de reglas)
+        if (Array.isArray(parsed)) {
+          const name = prompt("Nombre para el perfil importado:", defaultName) || defaultName;
+          const newP = {
+            id: "p_" + Date.now() + "_" + Math.random().toString(16).slice(2),
+            name: name.trim(),
+            rules: parsed.map(normalizeRule)
+          };
+          profiles.push(newP);
+          activeProfileId = newP.id;
+          persistState();
+          renderAll();
+          showToast(`Perfil "${newP.name}" importado`);
+          return;
+        }
+
+        throw new Error("Formato de JSON no reconocido");
       } catch (err) {
         alert("Error al importar JSON: " + err.message);
       }
@@ -1487,13 +1874,14 @@
 
   function exportToExcel() {
     if (lastExportMatrix.length <= 1) {
-      alert("Primero cargá un archivo para exportar resultados.");
+      alert("Primero cargá un archivo y un perfil con productos para exportar resultados.");
       return;
     }
+    const active = getActiveProfile();
     const ws = XLSX.utils.aoa_to_sheet(lastExportMatrix);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "Comparativo");
-    XLSX.writeFile(wb, "Analisis_Mercado_Resultado.xlsx");
+    XLSX.writeFile(wb, `Analisis_${slugify(active ? active.name : "Mercado")}.xlsx`);
     showToast("Excel exportado");
   }
 
@@ -1506,7 +1894,8 @@
     navigator.clipboard.writeText(tsv).then(() => showToast("Tabla copiada (lista para pegar en Excel)"));
   }
 
-  persistRules();
+  loadState();
+  persistState();
 </script>
 </body>
 </html>
