@@ -738,7 +738,7 @@
         </div>
       </div>
       <div class="tab-right">
-        <button class="btn-sm" id="btnHideZeros" onclick="hideAllZeroRows()" style="display:none;" title="Ocultar todas las filas que no tuvieron movimientos (todo en 0)">🙈 Ocultar en 0</button>
+        <button class="btn-sm" id="btnHideZeros" onclick="hideAllZeroRows()" style="display:none;" title="Ocultar todas las filas que no tuvieron movimientos (todo en 0)">Ocultar en 0</button>
         <button class="btn-sm" id="btnToggleHidden" onclick="toggleShowHidden()" style="display:none;"></button>
         <button class="btn-sm" id="btnUnhideAll" onclick="unhideAllRules()" style="display:none;" title="Volver a mostrar todas las filas ocultas">Mostrar todas</button>
         <div style="font-size:11.5px; color:var(--muted);" id="periodSummary">Sin archivo cargado</div>
@@ -1754,7 +1754,7 @@
           const allHid = companyAllHidden[r.empresa];
           const compActionBtn = allHid
             ? `<button class="company-hide-btn" title="Volver a mostrar todas las filas de ${escapeHtml(r.empresa)}" onclick="toggleHideCompanyByRuleId('${r.id}', false)">👁 Mostrar todo</button>`
-            : `<button class="company-hide-btn" title="Ocultar todas las filas de ${escapeHtml(r.empresa)}" onclick="toggleHideCompanyByRuleId('${r.id}', true)">🙈 Ocultar todo</button>`;
+            : `<button class="company-hide-btn" title="Ocultar todas las filas de ${escapeHtml(r.empresa)}" onclick="toggleHideCompanyByRuleId('${r.id}', true)">Ocultar todo</button>`;
           html += `<td class="company-cell" rowspan="${companyCounts[r.empresa]}" style="background:${r.color || '#334155'}">
             <div class="company-cell-inner">
               <span>${escapeHtml(r.empresa)}</span>
