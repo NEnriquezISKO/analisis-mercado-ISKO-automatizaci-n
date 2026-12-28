@@ -242,8 +242,9 @@
       font-weight: 700;
     }
     .badge-warn { background: #fef3c7; color: #92400e; }
-    .badge-exact { background: #e0e7ff; color: #3730a3; }
-    .badge-contains { background: #f1f5f9; color: #475569; }
+    .badge-exact { background: #e0e7ff; color: #3730a3; cursor: pointer; border: 1px solid transparent; }
+    .badge-contains { background: #f1f5f9; color: #475569; cursor: pointer; border: 1px solid transparent; }
+    .badge-exact:hover, .badge-contains:hover { border-color: #94a3b8; }
 
     .table-wrap { overflow-x: auto; }
     table {
@@ -277,11 +278,80 @@
       font-size: 12.5px;
       min-width: 120px;
     }
+
+    /* Celda editable de Códigos */
     td.code-cell {
-      font-style: italic;
-      color: #475569;
       font-size: 11.5px;
+      min-width: 220px;
+      max-width: 340px;
     }
+    .code-chips {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px;
+    }
+    .code-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      color: #334155;
+      border-radius: 5px;
+      padding: 2px 6px;
+      font-size: 11px;
+      font-style: italic;
+    }
+    .code-chip button {
+      border: none;
+      background: none;
+      padding: 0 2px;
+      font-size: 12px;
+      line-height: 1;
+      color: #94a3b8;
+      cursor: pointer;
+    }
+    .code-chip button:hover {
+      color: var(--danger);
+      background: none;
+    }
+    .code-add-btn {
+      padding: 1px 6px;
+      font-size: 11.5px;
+      font-weight: 700;
+      border-radius: 5px;
+      border: 1px dashed #94a3b8;
+      background: #fff;
+      color: var(--primary);
+      cursor: pointer;
+    }
+    .code-add-btn:hover {
+      background: #eef2ff;
+      border-color: var(--primary);
+    }
+    .inline-code-editor {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      margin-top: 5px;
+    }
+    .inline-code-editor input {
+      flex: 1;
+      min-width: 120px;
+      height: 26px;
+      padding: 0 7px;
+      border-radius: 5px;
+      border: 1px solid var(--primary);
+      font-size: 11.5px;
+      outline: none;
+    }
+    .inline-code-editor button {
+      height: 26px;
+      padding: 0 8px;
+      font-size: 11px;
+    }
+
     .clickable-qty {
       cursor: pointer;
       color: #0f172a;
@@ -628,6 +698,7 @@
   let rawRows = [];
   let lastExportMatrix = [];
   let lastComputed = new Map();
+  let openInlineEditorRuleId = null;
 
   function loadRules() {
     try {
@@ -647,6 +718,15 @@
     t.textContent = msg;
     t.classList.add("show");
     setTimeout(() => t.classList.remove("show"), 2600);
+  }
+
+  function escapeHtml(str) {
+    return String(str ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
   }
 
   function norm(v) {
@@ -683,6 +763,67 @@
   }
   function fmtUsd(n) {
     return "$" + (n || 0).toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+
+  // Edición en línea de Códigos
+  function openInlineCodeEditor(ruleId) {
+    openInlineEditorRuleId = (openInlineEditorRuleId === ruleId) ? null : ruleId;
+    renderAll();
+    if (openInlineEditorRuleId) {
+      setTimeout(() => {
+        const inp = document.getElementById("inlineInput_" + ruleId);
+        if (inp) inp.focus();
+      }, 0);
+    }
+  }
+
+  function cancelInlineCodeEditor() {
+    openInlineEditorRuleId = null;
+    renderAll();
+  }
+
+  function addInlineCodes(ruleId) {
+    const inp = document.getElementById("inlineInput_" + ruleId);
+    if (!inp) return;
+    const added = inp.value.split(",").map(s => s.trim()).filter(Boolean);
+    if (added.length === 0) {
+      cancelInlineCodeEditor();
+      return;
+    }
+    const rule = rules.find(r => r.id === ruleId);
+    if (!rule) return;
+    rule.codes = rule.codes || [];
+    const existingNorm = new Set(rule.codes.map(norm));
+    let count = 0;
+    for (const c of added) {
+      if (!existingNorm.has(norm(c))) {
+        rule.codes.push(c);
+        existingNorm.add(norm(c));
+        count++;
+      }
+    }
+    openInlineEditorRuleId = null;
+    persistRules();
+    renderAll();
+    showToast(count > 0 ? `Código agregado y tabla recalculada` : `Ese código ya estaba cargado`);
+  }
+
+  function removeInlineCode(ruleId, codeIndex) {
+    const rule = rules.find(r => r.id === ruleId);
+    if (!rule || !Array.isArray(rule.codes)) return;
+    rule.codes.splice(codeIndex, 1);
+    persistRules();
+    renderAll();
+    showToast("Código quitado y tabla recalculada");
+  }
+
+  function toggleMatchMode(ruleId) {
+    const rule = rules.find(r => r.id === ruleId);
+    if (!rule) return;
+    rule.matchMode = (rule.matchMode === "exact") ? "contains" : "exact";
+    persistRules();
+    renderAll();
+    showToast(`Modo cambiado a: ${rule.matchMode === "exact" ? "Exacta" : "Contiene"}`);
   }
 
   // Drag & drop
@@ -748,7 +889,7 @@
     }
 
     document.getElementById("fileStatus").innerHTML =
-      `<span class="file-pill">✓ ${fileName} (${fmtInt(rawRows.length)} registros válidos)</span>`;
+      `<span class="file-pill">✓ ${escapeHtml(fileName)} (${fmtInt(rawRows.length)} registros válidos)</span>`;
     populateSelectors();
     renderAll();
     showToast(`Archivo cargado: ${fmtInt(rawRows.length)} registros`);
@@ -772,12 +913,12 @@
     const origs = [...new Set(rawRows.map(r => r.origen).filter(Boolean))].sort();
     const oSel = document.getElementById("originFilter");
     oSel.innerHTML = `<option value="">Todos los orígenes</option>` +
-      origs.map(o => `<option value="${o}">${o}</option>`).join("");
+      origs.map(o => `<option value="${escapeHtml(o)}">${escapeHtml(o)}</option>`).join("");
 
     const sims = [...new Set(rawRows.map(r => r.sim).filter(Boolean))].sort();
     const sSel = document.getElementById("simFilter");
     sSel.innerHTML = `<option value="">Todas las posiciones SIM</option>` +
-      sims.map(s => `<option value="${s}">${s}</option>`).join("");
+      sims.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join("");
   }
 
   function matchesRule(row, rule) {
@@ -889,7 +1030,7 @@
         <tr>
           <th rowspan="2">Empresa</th>
           <th colspan="2">Producto</th>
-          <th rowspan="2">Comentarios / Códigos</th>
+          <th rowspan="2">Códigos</th>
           <th colspan="6" class="subhead">Último Trimestre</th>
           <th colspan="2" class="ytd-head">${cy} hasta ${MONTHS[cm]}</th>
           <th colspan="2" class="prev-head">${prevYear} Total</th>
@@ -919,21 +1060,41 @@
     for (const g of groupedRows) {
       const r = g.rule;
       const modeBadge = r.matchMode === "exact"
-        ? `<span class="badge badge-exact" title="Coincidencia exacta en Columna X">Exacta</span>`
-        : `<span class="badge badge-contains" title="Búsqueda por texto contenido">Contiene</span>`;
+        ? `<span class="badge badge-exact" title="Clic para cambiar a Contiene" onclick="toggleMatchMode('${r.id}')">Exacta</span>`
+        : `<span class="badge badge-contains" title="Clic para cambiar a Exacta" onclick="toggleMatchMode('${r.id}')">Contiene</span>`;
+
+      const chipsHtml = (r.codes || []).map((c, idx) =>
+        `<span class="code-chip">${escapeHtml(c)}<button title="Quitar código" onclick="removeInlineCode('${r.id}', ${idx})">×</button></span>`
+      ).join("");
+
+      const inlineEditorHtml = (openInlineEditorRuleId === r.id)
+        ? `<div class="inline-code-editor">
+            <input type="text" id="inlineInput_${r.id}" placeholder="Código(s) separados por coma"
+              onkeydown="if(event.key==='Enter'){addInlineCodes('${r.id}')}else if(event.key==='Escape'){cancelInlineCodeEditor()}" />
+            <button class="btn-primary" onclick="addInlineCodes('${r.id}')" title="Agregar">✓</button>
+            <button onclick="cancelInlineCodeEditor()" title="Cancelar">✕</button>
+           </div>`
+        : "";
 
       html += `<tr>`;
       if (!renderedComp.has(r.empresa)) {
         renderedComp.add(r.empresa);
-        html += `<td class="company-cell" rowspan="${companyCounts[r.empresa]}" style="background:${r.color || '#334155'}">${r.empresa}</td>`;
+        html += `<td class="company-cell" rowspan="${companyCounts[r.empresa]}" style="background:${r.color || '#334155'}">${escapeHtml(r.empresa)}</td>`;
       }
       html += `
-        <td>${r.marca}</td>
+        <td>${escapeHtml(r.marca)}</td>
         <td>
-          ${r.modelo}
+          ${escapeHtml(r.modelo)}
           <button class="audit-btn" title="Auditar filas ${cy} YTD" onclick="openAudit('${r.id}', 'sYtd')">🔍</button>
         </td>
-        <td class="code-cell">${(r.codes || []).join(", ")} ${modeBadge}</td>
+        <td class="code-cell">
+          <div class="code-chips">
+            ${chipsHtml}
+            ${modeBadge}
+            <button class="code-add-btn" title="Agregar código manualmente" onclick="openInlineCodeEditor('${r.id}')">+</button>
+          </div>
+          ${inlineEditorHtml}
+        </td>
         <td class="num"><span class="clickable-qty" onclick="openAudit('${r.id}', 's0')">${fmtInt(g.s0.qty)}</span></td>
         <td class="num">${fmtUsd(g.s0.cost)}</td>
         <td class="num"><span class="clickable-qty" onclick="openAudit('${r.id}', 's1')">${fmtInt(g.s1.qty)}</span></td>
@@ -982,11 +1143,11 @@
       const safeModelo = (u.modelo && u.modelo !== "SIN MODELO" ? u.modelo : u.codigo).replace(/'/g, "");
       uHtml += `<tr>
         <td>${u.monthName.slice(0,3)} ${u.year}</td>
-        <td>${u.proveedor}</td>
-        <td>${u.sim}</td>
-        <td>${u.origen}</td>
-        <td>${u.marca}</td>
-        <td><code>${u.codigo || "-"}</code></td>
+        <td>${escapeHtml(u.proveedor)}</td>
+        <td>${escapeHtml(u.sim)}</td>
+        <td>${escapeHtml(u.origen)}</td>
+        <td>${escapeHtml(u.marca)}</td>
+        <td><code>${escapeHtml(u.codigo || "-")}</code></td>
         <td class="num">${fmtInt(u.qty)}</td>
         <td class="num">${fmtUsd(u.price)}</td>
         <td class="center">
@@ -1024,10 +1185,10 @@
     tbody.innerHTML = stats.rows.length
       ? stats.rows.map(r => `<tr>
           <td>${r.monthName} ${r.year}</td>
-          <td>${r.proveedor}</td>
-          <td>${r.sim}</td>
-          <td>${r.origen}</td>
-          <td><code>${r.codigo}</code></td>
+          <td>${escapeHtml(r.proveedor)}</td>
+          <td>${escapeHtml(r.sim)}</td>
+          <td>${escapeHtml(r.origen)}</td>
+          <td><code>${escapeHtml(r.codigo)}</code></td>
           <td class="num">${fmtInt(r.qty)}</td>
           <td class="num">${fmtUsd(r.price)}</td>
           <td class="num">${fmtUsd(r.qty * r.price)}</td>
@@ -1048,11 +1209,11 @@
   function renderRulesTable() {
     const tbody = document.getElementById("rulesTableBody");
     tbody.innerHTML = rules.map(r => `<tr>
-      <td><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${r.color};margin-right:6px;"></span><strong>${r.empresa}</strong></td>
-      <td>${r.marca} — ${r.modelo}</td>
+      <td><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${r.color};margin-right:6px;"></span><strong>${escapeHtml(r.empresa)}</strong></td>
+      <td>${escapeHtml(r.marca)} — ${escapeHtml(r.modelo)}</td>
       <td>${r.matchMode === "exact" ? `<span class="badge badge-exact">Exacta</span>` : `<span class="badge badge-contains">Contiene</span>`}</td>
-      <td><code>${(r.codes || []).join(", ")}</code></td>
-      <td style="font-size:11px; color:var(--muted);">${[r.proveedor, r.sim].filter(Boolean).join(" | ") || "—"}</td>
+      <td><code>${escapeHtml((r.codes || []).join(", "))}</code></td>
+      <td style="font-size:11px; color:var(--muted);">${escapeHtml([r.proveedor, r.sim].filter(Boolean).join(" | ") || "—")}</td>
       <td style="white-space:nowrap;">
         <button class="btn-sm" onclick="editRule('${r.id}')">Editar</button>
         <button class="btn-sm btn-danger" onclick="deleteRule('${r.id}')">Borrar</button>
