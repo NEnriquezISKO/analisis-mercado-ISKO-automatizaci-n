@@ -327,6 +327,7 @@
       font-weight: 700;
     }
     .badge-warn { background: #fef3c7; color: #92400e; }
+    .badge-review { background: #dbeafe; color: #1e40af; }
     .badge-new { background: #dcfce7; color: #166534; }
     .badge-exact { background: #e0e7ff; color: #3730a3; cursor: pointer; border: 1px solid transparent; }
     .badge-contains { background: #f1f5f9; color: #475569; cursor: pointer; border: 1px solid transparent; }
@@ -520,6 +521,35 @@
       font-size: 12px;
     }
     .audit-btn:hover { color: var(--primary); background: #eef2ff; border-radius: 4px; }
+
+    /* Info banner en pestaña A revisar */
+    .review-banner {
+      padding: 10px 14px;
+      background: #eff6ff;
+      border-bottom: 1px solid #bfdbfe;
+      color: #1e3a8a;
+      font-size: 12px;
+    }
+    .review-reason {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 5px;
+      font-size: 11px;
+      font-weight: 600;
+      background: #e0f2fe;
+      color: #0369a1;
+      margin-bottom: 2px;
+    }
+    .review-reason.brand {
+      background: #fef3c7;
+      color: #92400e;
+    }
+    .review-actions {
+      display: flex;
+      gap: 4px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
 
     /* Modales */
     .modal-backdrop {
@@ -729,13 +759,16 @@
     </div>
   </div>
 
-  <!-- Tabla Principal / Sin Clasificar -->
+  <!-- Tabla Principal / Sin Clasificar / A revisar -->
   <div class="card">
     <div class="tabs">
       <div class="tab-group">
         <div class="tab active" id="tabBtnComp" onclick="switchTab('comparative')">Tabla Comparativa</div>
         <div class="tab" id="tabBtnUncl" onclick="switchTab('unclassified')">
           Sin Clasificar <span class="badge badge-warn" id="unclBadge">0</span>
+        </div>
+        <div class="tab" id="tabBtnReview" onclick="switchTab('review')">
+          A revisar <span class="badge badge-review" id="reviewBadge">0</span>
         </div>
       </div>
       <div class="tab-right">
@@ -756,6 +789,10 @@
 
     <div id="tabUnclassified" class="table-wrap" style="display:none;">
       <div class="empty-state">No hay registros sin clasificar.</div>
+    </div>
+
+    <div id="tabReview" class="table-wrap" style="display:none;">
+      <div class="empty-state">Cargá tu archivo Crudo y un perfil con productos para ver sugerencias de códigos o marcas similares.</div>
     </div>
   </div>
 </div>
@@ -1306,6 +1343,38 @@
     return String(v ?? "").trim().replace(/\s+/g, " ").toUpperCase();
   }
 
+  function cleanAlphaNum(v) {
+    return norm(v).replace(/[^A-Z0-9]/g, "");
+  }
+
+  // Distancia de edición (Levenshtein) con corte temprano para máximo rendimiento
+  function levenshteinMax(a, b, maxDist) {
+    if (Math.abs(a.length - b.length) > maxDist) return maxDist + 1;
+    if (a === b) return 0;
+    const la = a.length, lb = b.length;
+    if (la === 0) return lb;
+    if (lb === 0) return la;
+
+    let prev = new Array(lb + 1);
+    let curr = new Array(lb + 1);
+    for (let j = 0; j <= lb; j++) prev[j] = j;
+
+    for (let i = 1; i <= la; i++) {
+      curr[0] = i;
+      let rowMin = curr[0];
+      const ca = a.charCodeAt(i - 1);
+      for (let j = 1; j <= lb; j++) {
+        const cost = ca === b.charCodeAt(j - 1) ? 0 : 1;
+        const val = Math.min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost);
+        curr[j] = val;
+        if (val < rowMin) rowMin = val;
+      }
+      if (rowMin > maxDist) return maxDist + 1;
+      const tmp = prev; prev = curr; curr = tmp;
+    }
+    return prev[lb];
+  }
+
   function parseNum(v) {
     if (typeof v === "number") return isFinite(v) ? v : 0;
     let s = String(v ?? "").trim();
@@ -1393,6 +1462,28 @@
     showToast(count > 0 ? `${label} agregado y tabla recalculada` : `Ese ${label.toLowerCase()} ya estaba cargado`);
   }
 
+  // Acciones directas desde la pestaña "A revisar"
+  function addSuggestionToRule(ruleId, field, value) {
+    const rule = getActiveRules().find(r => r.id === ruleId);
+    if (!rule || !value) return;
+    rule[field] = Array.isArray(rule[field]) ? rule[field] : [];
+
+    if (field === "brands" && rule.brands.length === 0 && norm(rule.marca)) {
+      rule.brands.push(rule.marca.trim());
+    }
+
+    const existingNorm = new Set(rule[field].map(norm));
+    if (!existingNorm.has(norm(value))) {
+      rule[field].push(value);
+      // Si el código original estaba en modo Exacta y sumamos una variante literal, sigue funcionando Exacta
+      persistState();
+      renderAll();
+      showToast(`${FIELD_LABELS[field]} "${value}" sumado a ${rule.modelo}`);
+    } else {
+      showToast(`Ese ${FIELD_LABELS[field].toLowerCase()} ya estaba en ${rule.modelo}`);
+    }
+  }
+
   function removeInlineItem(ruleId, field, itemIndex) {
     const rule = getActiveRules().find(r => r.id === ruleId);
     if (!rule || !Array.isArray(rule[field])) return;
@@ -1471,7 +1562,9 @@
         _origN: norm(r[8]),
         _marcaN: norm(r[20]),
         _modN: norm(r[21]),
-        _codN: norm(r[23])
+        _codN: norm(r[23]),
+        _marcaC: cleanAlphaNum(r[20]),
+        _codC: cleanAlphaNum(r[23])
       });
     }
 
@@ -1555,6 +1648,160 @@
     return true;
   }
 
+  // Motor de sugerencias para la pestaña "A revisar"
+  function computeReviewSuggestions(unclRows, rules) {
+    if (unclRows.length === 0 || rules.length === 0) return [];
+
+    // 1. Precomputar firmas de cada regla
+    const preparedRules = rules.map(rule => {
+      const provExplicit = norm(rule.proveedor);
+      const provTarget = provExplicit === "*" ? "" : (provExplicit || norm(rule.empresa));
+      const brandList = (rule.brands && rule.brands.length > 0)
+        ? rule.brands.filter(b => norm(b) !== "*")
+        : (norm(rule.marca) ? [rule.marca] : []);
+      const brandNorms = brandList.map(norm).filter(Boolean);
+      const brandCleans = brandList.map(cleanAlphaNum).filter(Boolean);
+      const codeList = (rule.codes || []).filter(c => norm(c) && norm(c) !== "*");
+      const codeObjs = codeList.map(raw => ({ raw, n: norm(raw), c: cleanAlphaNum(raw) })).filter(o => o.c.length >= 3);
+      return { rule, provTarget, brandNorms, brandCleans, codeObjs };
+    });
+
+    // 2. Agrupar filas sin clasificar por (proveedor, marca, modelo, codigo) para velocidad y claridad
+    const groupsMap = new Map();
+    for (const u of unclRows) {
+      const key = `${u._provN}||${u._marcaN}||${u._modN}||${u._codN}`;
+      let g = groupsMap.get(key);
+      if (!g) {
+        g = {
+          proveedor: u.proveedor,
+          marca: u.marca,
+          modelo: u.modelo,
+          codigo: u.codigo,
+          sim: u.sim,
+          _provN: u._provN,
+          _marcaN: u._marcaN,
+          _modN: u._modN,
+          _codN: u._codN,
+          _marcaC: u._marcaC,
+          _codC: u._codC,
+          qty: 0,
+          totalUsd: 0,
+          count: 0
+        };
+        groupsMap.set(key, g);
+      }
+      g.qty += u.qty;
+      g.totalUsd += u.qty * u.price;
+      g.count++;
+    }
+
+    const suggestions = [];
+
+    for (const g of groupsMap.values()) {
+      let best = null;
+
+      for (const pr of preparedRules) {
+        const provMatch = !pr.provTarget || g._provN.includes(pr.provTarget);
+        const brandExactMatch = pr.brandNorms.length === 0 || pr.brandNorms.some(b => g._marcaN.includes(b) || b === g._marcaN);
+
+        let score = 0;
+        let reason = "";
+        let reasonType = "code"; // 'code' | 'brand'
+        let addField = "codes";
+        let addValue = g.codigo;
+
+        // A) Comparar código (Col. X)
+        if (g._codC && g._codC.length >= 3) {
+          for (const co of pr.codeObjs) {
+            if (g._codC === co.c) {
+              // Mismo código (exacto o solo difiere por guion/espacio)
+              if (provMatch && brandExactMatch) {
+                score = Math.max(score, 100);
+                reason = `Formato distinto de "${co.raw}"`;
+                reasonType = "code";
+                addField = "codes";
+                addValue = g.codigo;
+              } else {
+                // Mismo código pero marca/proveedor distinto
+                score = Math.max(score, 92);
+                if (provMatch && !brandExactMatch && g.marca) {
+                  reason = `Mismo código "${co.raw}" · otra marca`;
+                  reasonType = "brand";
+                  addField = "brands";
+                  addValue = g.marca;
+                } else {
+                  reason = `Mismo código "${co.raw}" · otro proveedor`;
+                  reasonType = "brand";
+                  addField = "codes";
+                  addValue = g.codigo;
+                }
+              }
+            } else if (co.c.length >= 4 && g._codC.length >= 4 && (g._codC.includes(co.c) || co.c.includes(g._codC))) {
+              const s = (provMatch && brandExactMatch) ? 88 : (provMatch ? 76 : 0);
+              if (s > score) {
+                score = s;
+                reason = `Código similar a "${co.raw}"`;
+                reasonType = "code";
+                addField = "codes";
+                addValue = g.codigo;
+              }
+            } else if (co.c.length >= 5 && g._codC.length >= 5) {
+              const maxD = Math.min(co.c.length, g._codC.length) >= 8 ? 2 : 1;
+              const d = levenshteinMax(g._codC, co.c, maxD);
+              if (d <= maxD) {
+                const s = (provMatch && brandExactMatch) ? (85 - d * 5) : (provMatch ? (72 - d * 5) : 0);
+                if (s > score) {
+                  score = s;
+                  reason = `Posible variante de "${co.raw}"`;
+                  reasonType = "code";
+                  addField = "codes";
+                  addValue = g.codigo;
+                }
+              }
+            }
+          }
+        }
+
+        // B) Detectar typo en Marca (Col. U) para el mismo proveedor (ej: TOPCON vs TOCPON)
+        if (score < 70 && provMatch && !brandExactMatch && g._marcaC && g._marcaC.length >= 5) {
+          for (let i = 0; i < pr.brandCleans.length; i++) {
+            const bc = pr.brandCleans[i];
+            if (bc.length < 5) continue;
+            const d = levenshteinMax(g._marcaC, bc, 2);
+            if (d > 0 && d <= 2) {
+              const rawBrand = pr.brandNorms[i];
+              // Confirmamos si además hay código parecido o coincide
+              const codeHint = pr.codeObjs.some(co => g._codC === co.c || (co.c.length >= 4 && g._codC.includes(co.c)));
+              const s = codeHint ? 94 : 68;
+              if (s > score) {
+                score = s;
+                reason = `Marca similar a "${rawBrand}" (posible typo)`;
+                reasonType = "brand";
+                addField = "brands";
+                addValue = g.marca;
+              }
+            }
+          }
+        }
+
+        if (score >= 65 && (!best || score > best.score)) {
+          best = { rule: pr.rule, score, reason, reasonType, addField, addValue };
+        }
+      }
+
+      if (best) {
+        suggestions.push({
+          ...g,
+          avgPrice: g.qty > 0 ? g.totalUsd / g.qty : 0,
+          ...best
+        });
+      }
+    }
+
+    suggestions.sort((a, b) => (b.score - a.score) || (b.qty - a.qty));
+    return suggestions;
+  }
+
   function shiftMonth(year, monthIdx, delta) {
     const d = new Date(year, monthIdx + delta, 1);
     return { year: d.getFullYear(), monthIdx: d.getMonth() };
@@ -1630,6 +1877,7 @@
       document.getElementById("kpiMatchedSub").textContent = "0 clasificados en período";
       document.getElementById("kpiUnclassified").textContent = "0";
       document.getElementById("unclBadge").textContent = "0";
+      document.getElementById("reviewBadge").textContent = "0";
       document.getElementById("periodSummary").textContent = "Sin archivo cargado";
       document.getElementById("tabComparative").innerHTML = `
         <div class="empty-state">
@@ -1714,6 +1962,7 @@
     }
 
     const unclRows = periodRows.filter(r => !matchedIds.has(r));
+    const reviewSuggestions = computeReviewSuggestions(unclRows, rules);
 
     document.getElementById("kpiLastMonth").textContent = fmtInt(totalLastMonth);
     document.getElementById("kpiLastMonthSub").textContent = `${MONTHS[p0.monthIdx]} ${p0.year}`;
@@ -1723,6 +1972,7 @@
     document.getElementById("kpiMatchedSub").textContent = `${fmtInt(matchedInPeriod)} filas clasificadas en período`;
     document.getElementById("kpiUnclassified").textContent = fmtInt(unclRows.length);
     document.getElementById("unclBadge").textContent = fmtInt(unclRows.length);
+    document.getElementById("reviewBadge").textContent = fmtInt(reviewSuggestions.length);
 
     if (rules.length === 0) {
       lastExportMatrix = [];
@@ -1892,6 +2142,7 @@
       document.getElementById("tabComparative").innerHTML = html;
     }
 
+    // Pestaña Sin Clasificar
     const sliceUncl = unclRows.slice(0, 300);
     let uHtml = `<table>
       <thead>
@@ -1934,14 +2185,83 @@
       uHtml += `<div style="padding:10px 14px; font-size:11.5px; color:var(--muted); background:#f8fafc;">Mostrando los primeros 300 de ${fmtInt(unclRows.length)} registros sin clasificar. Usá el filtro <strong>Posición SIM</strong> para acotar la revisión.</div>`;
     }
     document.getElementById("tabUnclassified").innerHTML = unclRows.length ? uHtml : `<div class="empty-state">¡Todo clasificado! No quedaron registros pendientes en este período.</div>`;
+
+    // Pestaña A revisar
+    if (rules.length === 0) {
+      document.getElementById("tabReview").innerHTML = `<div class="empty-state">Cargá al menos un producto en tu perfil para que el analizador pueda sugerir códigos o marcas similares.</div>`;
+    } else if (reviewSuggestions.length === 0) {
+      document.getElementById("tabReview").innerHTML = `<div class="empty-state">No se detectaron códigos ni marcas similares sin clasificar en este período.</div>`;
+    } else {
+      const sliceRev = reviewSuggestions.slice(0, 200);
+      let rHtml = `<div class="review-banner">
+        Se detectaron <strong>${fmtInt(reviewSuggestions.length)}</strong> combinacion${reviewSuggestions.length === 1 ? "" : "es"} sin clasificar con códigos o marcas muy parecidos a los de este perfil (${cy} hasta ${MONTHS[cm]}). Revisá si corresponde sumarlas a una regla existente o crear una nueva.
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>Se parece a (Regla)</th>
+            <th>Motivo</th>
+            <th>Proveedor (A)</th>
+            <th>Marca (U)</th>
+            <th>Modelo (V)</th>
+            <th>Código (X)</th>
+            <th>Filas</th>
+            <th>Cant.</th>
+            <th>Precio US$</th>
+            <th>Acción rápida</th>
+          </tr>
+        </thead><tbody>`;
+
+      for (const s of sliceRev) {
+        const safeCode = (s.codigo || "").replace(/'/g, "");
+        const safeProv = (s.proveedor || "").replace(/'/g, "");
+        const safeMarca = (s.marca || "").replace(/'/g, "");
+        const safeModRaw = (s.modelo || "").replace(/'/g, "");
+        const safeModelo = (s.modelo && s.modelo !== "SIN MODELO" ? s.modelo : s.codigo).replace(/'/g, "");
+        const safeAddVal = (s.addValue || "").replace(/'/g, "");
+
+        const addBtnHtml = (s.addField === "brands" && s.addValue)
+          ? `<button class="btn-sm btn-primary" onclick="addSuggestionToRule('${s.rule.id}', 'brands', '${safeAddVal}')">+ Sumar marca</button>`
+          : (s.codigo
+              ? `<button class="btn-sm btn-primary" onclick="addSuggestionToRule('${s.rule.id}', 'codes', '${safeCode}')">+ Sumar código</button>`
+              : "");
+
+        rHtml += `<tr>
+          <td>
+            <div style="font-weight:700; color:#0f172a;">${escapeHtml(s.rule.empresa)} · ${escapeHtml(s.rule.marca)}</div>
+            <div style="font-size:11.5px; color:var(--muted);">${escapeHtml(s.rule.modelo)}</div>
+          </td>
+          <td><span class="review-reason ${s.reasonType === 'brand' ? 'brand' : ''}">${escapeHtml(s.reason)}</span></td>
+          <td>${escapeHtml(s.proveedor || "-")}</td>
+          <td>${escapeHtml(s.marca || "-")}</td>
+          <td>${escapeHtml(s.modelo || "-")}</td>
+          <td><code>${escapeHtml(s.codigo || "-")}</code></td>
+          <td class="num">${fmtInt(s.count)}</td>
+          <td class="num" style="font-weight:700;">${fmtInt(s.qty)}</td>
+          <td class="num">${fmtUsd(s.avgPrice)}</td>
+          <td class="center">
+            <div class="review-actions">
+              ${addBtnHtml}
+              <button class="btn-sm" onclick="quickAddRule('${safeProv}', '${safeMarca}', '${safeModelo}', '${safeModRaw}', '${safeCode}')">+ Regla</button>
+            </div>
+          </td>
+        </tr>`;
+      }
+      rHtml += `</tbody></table>`;
+      if (reviewSuggestions.length > 200) {
+        rHtml += `<div style="padding:10px 14px; font-size:11.5px; color:var(--muted); background:#f8fafc;">Mostrando las primeras 200 sugerencias más relevantes de ${fmtInt(reviewSuggestions.length)}.</div>`;
+      }
+      document.getElementById("tabReview").innerHTML = rHtml;
+    }
   }
 
   function switchTab(which) {
-    const isComp = which === "comparative";
-    document.getElementById("tabBtnComp").classList.toggle("active", isComp);
-    document.getElementById("tabBtnUncl").classList.toggle("active", !isComp);
-    document.getElementById("tabComparative").style.display = isComp ? "block" : "none";
-    document.getElementById("tabUnclassified").style.display = isComp ? "none" : "block";
+    document.getElementById("tabBtnComp").classList.toggle("active", which === "comparative");
+    document.getElementById("tabBtnUncl").classList.toggle("active", which === "unclassified");
+    document.getElementById("tabBtnReview").classList.toggle("active", which === "review");
+    document.getElementById("tabComparative").style.display = which === "comparative" ? "block" : "none";
+    document.getElementById("tabUnclassified").style.display = which === "unclassified" ? "block" : "none";
+    document.getElementById("tabReview").style.display = which === "review" ? "block" : "none";
   }
 
   // Auditoría
