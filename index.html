@@ -91,15 +91,6 @@
     .btn-sm { padding: 4px 8px; font-size: 11.5px; }
 
     /* Zona de carga */
-    .upload-grid {
-      display: grid;
-      grid-template-columns: 1fr 290px;
-      gap: 14px;
-      margin-bottom: 16px;
-    }
-    @media (max-width: 820px) {
-      .upload-grid { grid-template-columns: 1fr; }
-    }
     .dropzone {
       background: var(--surface);
       border: 2px dashed #cbd5e1;
@@ -107,6 +98,7 @@
       padding: 20px;
       text-align: center;
       cursor: pointer;
+      margin-bottom: 16px;
       transition: border-color 0.15s, background 0.15s;
     }
     .dropzone.dragover {
@@ -125,18 +117,6 @@
       font-size: 12px;
       border: 1px solid #a7f3d0;
     }
-    .side-card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 16px;
-      display: flex;
-      flex-direction: column;
-      justify-content: center;
-      gap: 10px;
-      box-shadow: var(--shadow);
-    }
-    .side-card small { color: var(--muted); line-height: 1.4; }
 
     /* KPIs */
     .kpi-grid {
@@ -476,21 +456,14 @@
 
 <div class="container">
   <!-- Zona de carga -->
-  <div class="upload-grid">
-    <div class="dropzone" id="dropzone" onclick="document.getElementById('fileInput').click()">
-      <input type="file" id="fileInput" accept=".xlsx,.xls,.csv" style="display:none" onchange="handleFile(event)" />
-      <div style="font-size:22px; margin-bottom:4px;">📂</div>
-      <div>Arrastrá tu archivo <strong>"Crudo"</strong> aquí o hacé clic para seleccionarlo</div>
-      <div style="color:var(--muted); font-size:11.5px; margin-top:4px;">
-        Columnas leídas: A (Proveedor) · B (Año) · C (Mes) · G (Posición SIM) · I (Origen) · M (Cantidad) · R (Precio US$) · U (Marca) · V (Modelo) · X (Código) · AA (Detalle)
-      </div>
-      <div id="fileStatus"></div>
+  <div class="dropzone" id="dropzone" onclick="document.getElementById('fileInput').click()">
+    <input type="file" id="fileInput" accept=".xlsx,.xls,.csv" style="display:none" onchange="handleFile(event)" />
+    <div style="font-size:22px; margin-bottom:4px;">📂</div>
+    <div>Arrastrá tu archivo <strong>"Crudo"</strong> aquí o hacé clic para seleccionarlo</div>
+    <div style="color:var(--muted); font-size:11.5px; margin-top:4px;">
+      Columnas leídas: A (Proveedor) · B (Año) · C (Mes) · G (Posición SIM) · I (Origen) · M (Cantidad) · R (Precio US$) · U (Marca) · V (Modelo) · X (Código) · AA (Detalle)
     </div>
-    <div class="side-card">
-      <div style="font-weight:700; font-size:13px;">Prueba rápida</div>
-      <small>¿Querés verificar cómo filtra por Modelo y Código, por Posición SIM y cómo calcula costos promedio ponderados antes de subir tu Excel real?</small>
-      <button class="btn-primary" onclick="loadSampleData()">⚡ Cargar datos de ejemplo</button>
-    </div>
+    <div id="fileStatus"></div>
   </div>
 
   <!-- KPIs -->
@@ -546,6 +519,7 @@
       </div>
     </div>
     <div style="display:flex; gap:8px; flex-wrap:wrap;">
+      <button onclick="refreshAnalysis()" title="Recalcular tabla con los filtros y reglas actuales">🔄 Actualizar</button>
       <button onclick="copyComparativeTable()">📋 Copiar tabla</button>
       <button class="btn-success" onclick="exportToExcel()">⬇️ Exportar a Excel (.xlsx)</button>
     </div>
@@ -564,7 +538,7 @@
     </div>
 
     <div id="tabComparative" class="table-wrap">
-      <div class="empty-state">Cargá tu archivo <strong>Crudo (.xlsx / .csv)</strong> o hacé clic en <strong>Cargar datos de ejemplo</strong> para ver el análisis.</div>
+      <div class="empty-state">Cargá tu archivo <strong>Crudo (.xlsx / .xls / .csv)</strong> arriba para ver el análisis.</div>
     </div>
 
     <div id="tabUnclassified" class="table-wrap" style="display:none;">
@@ -755,6 +729,16 @@
     t.textContent = msg;
     t.classList.add("show");
     setTimeout(() => t.classList.remove("show"), 2600);
+  }
+
+  function refreshAnalysis() {
+    if (rawRows.length === 0) {
+      showToast("Primero cargá tu archivo Crudo");
+      return;
+    }
+    openInlineEditor = null;
+    renderAll();
+    showToast("Tabla y filtros actualizados");
   }
 
   function escapeHtml(str) {
@@ -1118,7 +1102,6 @@
     for (const g of groupedRows) {
       const r = g.rule;
 
-      // Badges de Modelo y Código
       const modelModeBadge = r.modelMatchMode === "exact"
         ? `<span class="badge badge-exact" title="Clic para cambiar filtro Modelo a Contiene" onclick="toggleMatchMode('${r.id}', 'models')">Exacta</span>`
         : `<span class="badge badge-contains" title="Clic para cambiar filtro Modelo a Exacta" onclick="toggleMatchMode('${r.id}', 'models')">Contiene</span>`;
@@ -1472,35 +1455,6 @@
     }
     const tsv = lastExportMatrix.map(row => row.join("\t")).join("\n");
     navigator.clipboard.writeText(tsv).then(() => showToast("Tabla copiada (lista para pegar en Excel)"));
-  }
-
-  function loadSampleData() {
-    const header = Array(27).fill("");
-    header[0]="Proveedor"; header[1]="Año"; header[2]="Mes"; header[6]="Posición SIM";
-    header[8]="Origen"; header[12]="Cantidad"; header[17]="Precio unitario";
-    header[20]="Marca"; header[21]="Modelo"; header[23]="Código"; header[26]="Detalle";
-
-    const makeRow = (prov, y, m, sim, orig, qty, price, marca, mod, cod, det) => {
-      const r = Array(27).fill("");
-      r[0]=prov; r[1]=y; r[2]=m; r[6]=sim; r[8]=orig; r[12]=qty; r[17]=price;
-      r[20]=marca; r[21]=mod; r[23]=cod; r[26]=det;
-      return r;
-    };
-
-    const sample = [
-      header,
-      makeRow("ISKO SA", 2026, "Noviembre", "9021.39.20.000H", "REINO UNIDO", 406, 87.35, "RAYNER", "EMV", "RAO200E", "Lente intraocular"),
-      makeRow("ISKO SA", 2026, "Octubre", "9021.39.20.000H", "REINO UNIDO", 353, 87.45, "RAYNER", "EMV", "RAO200E", "Lente intraocular"),
-      makeRow("ISKO SA", 2026, "Septiembre", "9021.39.20.000H", "REINO UNIDO", 409, 87.26, "RAYNER", "EMV", "RAO200E", "Lente intraocular"),
-      makeRow("ISKO SA", 2025, "Noviembre", "9021.39.20.000H", "REINO UNIDO", 1200, 84.10, "RAYNER", "EMV", "RAO200E", "Lente intraocular"),
-      makeRow("MED SA", 2026, "Septiembre", "9021.39.20.000H", "ALEMANIA", 35, 143.18, "TELEON", "SIN MODELO", "ACUNEX VARIO AN6V", "Lente EDOF"),
-      makeRow("MED SA", 2026, "Julio", "9021.39.20.000H", "ALEMANIA", 67, 139.70, "TELEON", "SIN MODELO", "ACUNEX VARIO AN6V", "Lente EDOF"),
-      makeRow("MED SA", 2026, "Mayo", "9021.39.20.000H", "ALEMANIA", 95, 145.10, "TELEON", "SIN MODELO", "ACUNEX VARIO AN6V", "Lente EDOF"),
-      makeRow("MED SA", 2026, "Noviembre", "9021.39.20.000H", "ALEMANIA", 23, 150.00, "TELEON", "OTRO", "ACUNEX VARIO AN6V TORIC", "No debe sumar en exacta"),
-      makeRow("ALCON SA", 2026, "Noviembre", "9021.39.20.000H", "EEUU", 192, 546.04, "ALCON", "VIVITY", "CNWET", "Clareon Vivity"),
-      makeRow("OTRA SA", 2026, "Noviembre", "9021.90.89.900L", "INDIA", 50, 42.00, "GENERICA", "X1", "GEN-X1-NEW", "Código nuevo sin regla")
-    ];
-    ingestMatrix(sample, "Ejemplo_Crudo_Demo.xlsx");
   }
 
   persistRules();
