@@ -60,7 +60,7 @@
     }
 
     .container {
-      max-width: 1620px;
+      max-width: 1680px;
       margin: 18px auto;
       padding: 0 20px 40px;
     }
@@ -336,7 +336,7 @@
     table {
       width: 100%;
       border-collapse: collapse;
-      min-width: 1180px;
+      min-width: 980px;
     }
     th, td {
       border: 1px solid #e2e8f0;
@@ -355,6 +355,7 @@
     th.subhead { background: #e0f2fe; color: #0369a1; }
     th.ytd-head { background: #e2e8f0; color: #0f172a; }
     th.prev-head { background: #f8fafc; color: #475569; }
+    th.prev-head-alt { background: #f1f5f9; color: #334155; }
     td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
     td.center { text-align: center; }
     td.company-cell {
@@ -738,6 +739,7 @@
         </div>
       </div>
       <div class="tab-right">
+        <button class="btn-sm" id="btnToggleQuarter" onclick="toggleQuarterColumns()" title="Mostrar u ocultar el desglose de los últimos 3 meses">Ocultar trimestre</button>
         <button class="btn-sm" id="btnHideZeros" onclick="hideAllZeroRows()" style="display:none;" title="Ocultar todas las filas que no tuvieron movimientos (todo en 0)">Ocultar en 0</button>
         <button class="btn-sm" id="btnToggleHidden" onclick="toggleShowHidden()" style="display:none;"></button>
         <button class="btn-sm" id="btnUnhideAll" onclick="unhideAllRules()" style="display:none;" title="Volver a mostrar todas las filas ocultas">Mostrar todas</button>
@@ -940,6 +942,8 @@
   const PROFILES_STORAGE_KEY = "crudo_analyzer_profiles_v3";
   const ACTIVE_PROFILE_KEY = "crudo_analyzer_active_profile_v3";
   const LEGACY_STORAGE_KEY = "crudo_analyzer_rules_v2";
+  const SHOW_QUARTER_KEY = "crudo_analyzer_show_quarter_v1";
+  const MIN_ANNUAL_YEAR = 2024;
 
   let profiles = [];
   let activeProfileId = null;
@@ -948,15 +952,41 @@
   let lastComputed = new Map();
   let openInlineEditor = null; // { ruleId, field: 'brands' | 'models' | 'codes' }
   let showHiddenRows = false;
+  let showQuarterColumns = loadShowQuarterPref();
   let pendingImportItems = [];
 
   const FIELD_LABELS = { brands: "Marca", models: "Modelo", codes: "Código" };
   const MODE_KEYS = { brands: "brandMatchMode", models: "modelMatchMode", codes: "matchMode" };
 
+  function loadShowQuarterPref() {
+    try {
+      const saved = localStorage.getItem(SHOW_QUARTER_KEY);
+      if (saved === "false") return false;
+    } catch (e) {}
+    return true;
+  }
+
+  function toggleQuarterColumns() {
+    showQuarterColumns = !showQuarterColumns;
+    try {
+      localStorage.setItem(SHOW_QUARTER_KEY, String(showQuarterColumns));
+    } catch (e) {}
+    renderAll();
+    showToast(showQuarterColumns ? "Desglose trimestral habilitado" : "Desglose trimestral ocultado");
+  }
+
   function getLastClosedCalendarPeriod() {
     const now = new Date();
     const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
     return { year: prev.getFullYear(), monthIdx: prev.getMonth() };
+  }
+
+  function getPrevYearsList(cutoffYear) {
+    const list = [];
+    for (let y = cutoffYear - 1; y >= MIN_ANNUAL_YEAR; y--) {
+      list.push(y);
+    }
+    return list;
   }
 
   function normalizeRule(r) {
@@ -1052,6 +1082,12 @@
     document.getElementById("btnDupProfile").disabled = !hasProfiles;
     document.getElementById("btnRenameProfile").disabled = !hasProfiles;
     document.getElementById("btnDelProfile").disabled = !hasProfiles;
+
+    const btnQ = document.getElementById("btnToggleQuarter");
+    if (btnQ) {
+      btnQ.textContent = showQuarterColumns ? "Ocultar trimestre" : "Mostrar trimestre";
+      btnQ.classList.toggle("btn-toggle-active", !showQuarterColumns);
+    }
 
     const active = getActiveProfile();
     const rulesCount = active ? active.rules.length : 0;
@@ -1204,12 +1240,13 @@
       if (r.hidden) continue;
       const data = lastComputed.get(r.id);
       if (!data) continue;
+      const hasPrevYearMovement = Object.values(data.pyStats || {}).some(s => s.qty !== 0);
       const hasMovement =
         data.s0.qty !== 0 ||
         data.s1.qty !== 0 ||
         data.s2.qty !== 0 ||
         data.sYtd.qty !== 0 ||
-        data.sPy.qty !== 0;
+        hasPrevYearMovement;
       if (!hasMovement) {
         r.hidden = true;
         count++;
@@ -1611,10 +1648,11 @@
     const p0 = { year: cy, monthIdx: cm };
     const p1 = shiftMonth(cy, cm, -1);
     const p2 = shiftMonth(cy, cm, -2);
-    const prevYear = cy - 1;
+    const prevYears = getPrevYearsList(cy);
 
-    document.getElementById("periodSummary").textContent =
-      `Trimestre: ${MONTHS[p2.monthIdx].slice(0,3)} ${p2.year} · ${MONTHS[p1.monthIdx].slice(0,3)} ${p1.year} · ${MONTHS[p0.monthIdx].slice(0,3)} ${p0.year}`;
+    document.getElementById("periodSummary").textContent = showQuarterColumns
+      ? `Trimestre: ${MONTHS[p2.monthIdx].slice(0,3)} ${p2.year} · ${MONTHS[p1.monthIdx].slice(0,3)} ${p1.year} · ${MONTHS[p0.monthIdx].slice(0,3)} ${p0.year}`
+      : `Vista anual: ${prevYears.length ? `${prevYears[prevYears.length - 1]}–${cy}` : cy}`;
 
     const filteredBase = rawRows.filter(r => {
       if (origFilter && r._origN !== origFilter) return false;
@@ -1647,7 +1685,6 @@
       const m1Rows = rMatches.filter(r => r.year === p1.year && r.monthIdx === p1.monthIdx);
       const m2Rows = rMatches.filter(r => r.year === p2.year && r.monthIdx === p2.monthIdx);
       const ytdRows = rMatches.filter(r => r.year === cy && r.monthIdx <= cm);
-      const pyRows = rMatches.filter(r => r.year === prevYear);
 
       ytdRows.forEach(r => matchedIds.add(r));
 
@@ -1655,9 +1692,12 @@
       const s1 = calcStats(m1Rows);
       const s2 = calcStats(m2Rows);
       const sYtd = calcStats(ytdRows);
-      const sPy = calcStats(pyRows);
+      const pyStats = {};
+      for (const py of prevYears) {
+        pyStats[py] = calcStats(rMatches.filter(r => r.year === py));
+      }
 
-      lastComputed.set(rule.id, { rule, s0, s1, s2, sYtd, sPy });
+      lastComputed.set(rule.id, { rule, s0, s1, s2, sYtd, pyStats });
 
       if (rule.hidden && !showHiddenRows) continue;
 
@@ -1670,7 +1710,7 @@
       totalYtd += sYtd.qty;
       matchedInPeriod += ytdRows.length;
 
-      groupedRows.push({ rule, s0, s1, s2, sYtd, sPy });
+      groupedRows.push({ rule, s0, s1, s2, sYtd, pyStats });
     }
 
     const unclRows = periodRows.filter(r => !matchedIds.has(r));
@@ -1710,43 +1750,79 @@
       }
       const renderedComp = new Set();
 
+      const quarterTopTh = showQuarterColumns ? `<th colspan="6" class="subhead">Último Trimestre</th>` : "";
+      const quarterSubTh = showQuarterColumns
+        ? `<th class="subhead" colspan="2">${MONTHS[p0.monthIdx]} ${p0.year}</th>
+           <th class="subhead" colspan="2">${MONTHS[p1.monthIdx]} ${p1.year}</th>
+           <th class="subhead" colspan="2">${MONTHS[p2.monthIdx]} ${p2.year}</th>`
+        : "";
+
+      const prevTopTh = prevYears.map((py, i) =>
+        `<th colspan="2" class="${i % 2 === 1 ? 'prev-head-alt' : 'prev-head'}">${py} Total</th>`
+      ).join("");
+      const prevSubTh = prevYears.map((py, i) => {
+        const cls = i % 2 === 1 ? 'prev-head-alt' : 'prev-head';
+        return `<th class="${cls}">Cant.</th><th class="${cls}">Precio US$</th>`;
+      }).join("");
+
       let html = `<table>
         <thead>
           <tr>
             <th rowspan="2">Empresa</th>
             <th colspan="2">Producto</th>
             <th rowspan="2">Códigos</th>
-            <th colspan="6" class="subhead">Último Trimestre</th>
+            ${quarterTopTh}
             <th colspan="2" class="ytd-head">${cy} hasta ${MONTHS[cm]}</th>
-            <th colspan="2" class="prev-head">${prevYear} Total</th>
+            ${prevTopTh}
           </tr>
           <tr>
             <th>Marca</th>
             <th>Modelo</th>
-            <th class="subhead" colspan="2">${MONTHS[p0.monthIdx]} ${p0.year}</th>
-            <th class="subhead" colspan="2">${MONTHS[p1.monthIdx]} ${p1.year}</th>
-            <th class="subhead" colspan="2">${MONTHS[p2.monthIdx]} ${p2.year}</th>
+            ${quarterSubTh}
             <th class="ytd-head">Cant.</th>
             <th class="ytd-head">Precio US$</th>
-            <th class="prev-head">Cant.</th>
-            <th class="prev-head">Precio US$</th>
+            ${prevSubTh}
           </tr>
         </thead><tbody>`;
 
-      lastExportMatrix = [
-        ["Empresa", "Proveedor filtro", "Marca", "Modo Marca", "Filtros Marca", "Modelo", "Modo Modelo", "Filtros Modelo", "Modo Código", "Códigos",
-         `${MONTHS[p0.monthIdx]} ${p0.year} Unid.`, `${MONTHS[p0.monthIdx]} ${p0.year} Costo`,
-         `${MONTHS[p1.monthIdx]} ${p1.year} Unid.`, `${MONTHS[p1.monthIdx]} ${p1.year} Costo`,
-         `${MONTHS[p2.monthIdx]} ${p2.year} Unid.`, `${MONTHS[p2.monthIdx]} ${p2.year} Costo`,
-         `${cy} YTD Cant.`, `${cy} YTD Precio US$`,
-         `${prevYear} Total Cant.`, `${prevYear} Total Precio US$`]
+      const exportHeader = [
+        "Empresa", "Proveedor filtro", "Marca", "Modo Marca", "Filtros Marca",
+        "Modelo", "Modo Modelo", "Filtros Modelo", "Modo Código", "Códigos"
       ];
+      if (showQuarterColumns) {
+        exportHeader.push(
+          `${MONTHS[p0.monthIdx]} ${p0.year} Unid.`, `${MONTHS[p0.monthIdx]} ${p0.year} Costo`,
+          `${MONTHS[p1.monthIdx]} ${p1.year} Unid.`, `${MONTHS[p1.monthIdx]} ${p1.year} Costo`,
+          `${MONTHS[p2.monthIdx]} ${p2.year} Unid.`, `${MONTHS[p2.monthIdx]} ${p2.year} Costo`
+        );
+      }
+      exportHeader.push(`${cy} YTD Cant.`, `${cy} YTD Precio US$`);
+      for (const py of prevYears) {
+        exportHeader.push(`${py} Total Cant.`, `${py} Total Precio US$`);
+      }
+      lastExportMatrix = [exportHeader];
 
       for (const g of groupedRows) {
         const r = g.rule;
         const hideBtn = r.hidden
           ? `<button class="btn-sm" title="Volver a mostrar esta fila" onclick="toggleHideRule('${r.id}')">👁 Mostrar</button>`
           : `<button class="audit-btn" title="Ocultar esta fila momentáneamente" onclick="toggleHideRule('${r.id}')">Ocultar</button>`;
+
+        const quarterTds = showQuarterColumns
+          ? `<td class="num"><span class="clickable-qty" onclick="openAudit('${r.id}', 's0')">${fmtInt(g.s0.qty)}</span></td>
+             <td class="num">${fmtUsd(g.s0.cost)}</td>
+             <td class="num"><span class="clickable-qty" onclick="openAudit('${r.id}', 's1')">${fmtInt(g.s1.qty)}</span></td>
+             <td class="num">${fmtUsd(g.s1.cost)}</td>
+             <td class="num"><span class="clickable-qty" onclick="openAudit('${r.id}', 's2')">${fmtInt(g.s2.qty)}</span></td>
+             <td class="num">${fmtUsd(g.s2.cost)}</td>`
+          : "";
+
+        const prevTds = prevYears.map((py, i) => {
+          const st = g.pyStats[py] || { qty: 0, cost: 0 };
+          const bg = i % 2 === 1 ? ' style="background:#f8fafc;"' : '';
+          return `<td class="num"${bg}><span class="clickable-qty" onclick="openAudit('${r.id}', 'py_${py}')">${fmtInt(st.qty)}</span></td>
+                  <td class="num"${bg}>${fmtUsd(st.cost)}</td>`;
+        }).join("");
 
         html += `<tr class="${r.hidden ? 'row-hidden' : ''}">`;
         if (!renderedComp.has(r.empresa)) {
@@ -1780,19 +1856,13 @@
           <td class="code-cell">
             ${buildFilterChips(r, "codes", "", "Código(s) separados por coma", true)}
           </td>
-          <td class="num"><span class="clickable-qty" onclick="openAudit('${r.id}', 's0')">${fmtInt(g.s0.qty)}</span></td>
-          <td class="num">${fmtUsd(g.s0.cost)}</td>
-          <td class="num"><span class="clickable-qty" onclick="openAudit('${r.id}', 's1')">${fmtInt(g.s1.qty)}</span></td>
-          <td class="num">${fmtUsd(g.s1.cost)}</td>
-          <td class="num"><span class="clickable-qty" onclick="openAudit('${r.id}', 's2')">${fmtInt(g.s2.qty)}</span></td>
-          <td class="num">${fmtUsd(g.s2.cost)}</td>
+          ${quarterTds}
           <td class="num" style="background:#f8fafc;"><span class="clickable-qty" onclick="openAudit('${r.id}', 'sYtd')">${fmtInt(g.sYtd.qty)}</span></td>
           <td class="num" style="background:#f8fafc; font-weight:700;">${fmtUsd(g.sYtd.cost)}</td>
-          <td class="num"><span class="clickable-qty" onclick="openAudit('${r.id}', 'sPy')">${fmtInt(g.sPy.qty)}</span></td>
-          <td class="num">${fmtUsd(g.sPy.cost)}</td>
+          ${prevTds}
         </tr>`;
 
-        lastExportMatrix.push([
+        const exportRow = [
           r.empresa,
           r.proveedor || `Auto: ${r.empresa}`,
           r.marca,
@@ -1802,13 +1872,21 @@
           r.modelMatchMode === "exact" ? "Exacta" : "Contiene",
           (r.models || []).join(", "),
           r.matchMode === "exact" ? "Exacta" : "Contiene",
-          (r.codes || []).join(", "),
-          g.s0.qty, Number(g.s0.cost.toFixed(2)),
-          g.s1.qty, Number(g.s1.cost.toFixed(2)),
-          g.s2.qty, Number(g.s2.cost.toFixed(2)),
-          g.sYtd.qty, Number(g.sYtd.cost.toFixed(2)),
-          g.sPy.qty, Number(g.sPy.cost.toFixed(2))
-        ]);
+          (r.codes || []).join(", ")
+        ];
+        if (showQuarterColumns) {
+          exportRow.push(
+            g.s0.qty, Number(g.s0.cost.toFixed(2)),
+            g.s1.qty, Number(g.s1.cost.toFixed(2)),
+            g.s2.qty, Number(g.s2.cost.toFixed(2))
+          );
+        }
+        exportRow.push(g.sYtd.qty, Number(g.sYtd.cost.toFixed(2)));
+        for (const py of prevYears) {
+          const st = g.pyStats[py] || { qty: 0, cost: 0 };
+          exportRow.push(st.qty, Number(st.cost.toFixed(2)));
+        }
+        lastExportMatrix.push(exportRow);
       }
       html += `</tbody></table>`;
       document.getElementById("tabComparative").innerHTML = html;
@@ -1870,9 +1948,20 @@
   function openAudit(ruleId, bucket) {
     const data = lastComputed.get(ruleId);
     if (!data) return;
-    const stats = data[bucket];
+
+    let stats;
+    let bucketLabel;
+    if (bucket.startsWith("py_")) {
+      const py = parseInt(bucket.slice(3), 10);
+      stats = (data.pyStats && data.pyStats[py]) ? data.pyStats[py] : { qty: 0, cost: 0, rows: [] };
+      bucketLabel = `Total ${py}`;
+    } else {
+      stats = data[bucket];
+      const labels = { s0: "Último mes vencido", s1: "Mes anterior", s2: "Mes previo", sYtd: "Acumulado año" };
+      bucketLabel = labels[bucket] || bucket;
+    }
+
     const r = data.rule;
-    const labels = { s0: "Último mes vencido", s1: "Mes anterior", s2: "Mes previo", sYtd: "Acumulado año", sPy: "Año anterior" };
     const provTxt = r.proveedor
       ? (r.proveedor === "*" ? "Proveedor: omitido (*)" : `Proveedor: ${r.proveedor}`)
       : `Proveedor (auto): ${r.empresa}`;
@@ -1887,7 +1976,7 @@
       : `Código: sin filtro`;
 
     document.getElementById("auditTitle").textContent =
-      `Auditoría: ${r.marca} ${r.modelo} — ${labels[bucket]}`;
+      `Auditoría: ${r.marca} ${r.modelo} — ${bucketLabel}`;
     document.getElementById("auditSummary").textContent =
       `Filas sumadas: ${stats.rows.length} · Total unidades: ${fmtInt(stats.qty)} · Costo promedio ponderado: ${fmtUsd(stats.cost)} · ${provTxt} · ${brandTxt} · ${modTxt} · ${codTxt}`;
 
