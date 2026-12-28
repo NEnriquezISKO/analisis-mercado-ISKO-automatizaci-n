@@ -1,0 +1,1334 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Analizador de Mercado - Crudo de Importaciones</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <!-- SheetJS (xlsx) -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    /* Smooth custom scrollbar */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+    .drop-active {
+      border-color: #4f46e5 !important;
+      background-color: #eef2ff !important;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Toast / Message Container -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none"></div>
+
+  <!-- Header -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+    <div class="max-w-[1600px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-slate-900 text-white flex items-center justify-center shadow-sm">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold text-slate-900 leading-tight">Analizador de Mercado</h1>
+          <p class="text-xs text-slate-500">Crudo de Importaciones &bull; 100% privado en tu navegador</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="btnColumns" class="px-3 py-2 text-xs font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg transition flex items-center gap-1.5" title="Ajustar mapeo de columnas">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+          </svg>
+          Ajustar columnas
+        </button>
+
+        <button id="btnManageProducts" class="px-3.5 py-2 text-xs sm:text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg shadow-sm transition flex items-center gap-1.5">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 10h16M4 14h16M4 18h16" />
+          </svg>
+          Gestionar Productos
+          <span id="ruleCountBadge" class="ml-1 px-1.5 py-0.5 text-[11px] bg-indigo-500 rounded-full">0</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-[1600px] w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
+
+    <!-- Upload & Quick Actions -->
+    <section id="uploadSection" class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6">
+      <div class="flex flex-col lg:flex-row items-stretch lg:items-center gap-5">
+        <!-- Drop Zone -->
+        <div id="dropZone" class="flex-1 border-2 border-dashed border-slate-300 rounded-xl p-6 text-center transition cursor-pointer hover:border-indigo-400 hover:bg-slate-50">
+          <input id="fileInput" type="file" accept=".xlsx,.xls,.csv" class="hidden" />
+          <div class="flex flex-col items-center gap-2">
+            <div class="w-12 h-12 rounded-full bg-indigo-50 text-indigo-600 flex items-center justify-center">
+              <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+              </svg>
+            </div>
+            <div class="text-sm font-semibold text-slate-800">
+              Arrastrá tu archivo <span class="text-indigo-600">"Crudo"</span> aquí o hacé clic para seleccionarlo
+            </div>
+            <p class="text-xs text-slate-500">
+              Soporta .xlsx, .xls y .csv &bull; Los datos nunca salen de tu computadora
+            </p>
+            <p id="loadedFileName" class="text-xs font-medium text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full hidden mt-1"></p>
+          </div>
+        </div>
+
+        <!-- Sample / Status Panel -->
+        <div class="lg:w-72 flex flex-col justify-center gap-3 bg-slate-50 rounded-xl p-4 border border-slate-200">
+          <div class="text-xs font-semibold uppercase tracking-wider text-slate-500">Prueba rápida</div>
+          <p class="text-xs text-slate-600 leading-relaxed">
+            ¿Querés probar cómo agrupa y calcula costos antes de subir tu archivo real?
+          </p>
+          <button id="btnLoadSample" class="w-full px-4 py-2.5 text-sm font-semibold text-slate-800 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg shadow-sm transition flex items-center justify-center gap-2">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-indigo-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+            </svg>
+            Cargar datos de ejemplo
+          </button>
+          <div class="flex items-center gap-1.5 text-[11px] text-slate-500">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+            </svg>
+            Procesamiento 100% local (Client-Side)
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Controls Bar (Visible when data loaded) -->
+    <section id="controlsBar" class="hidden space-y-5">
+      <!-- KPI Cards -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+          <div class="text-xs font-medium text-slate-500">Unidades (Último mes vencido)</div>
+          <div id="kpiLastMonthUnits" class="text-2xl font-bold text-slate-900 mt-1 tabular-nums">0</div>
+          <div id="kpiLastMonthLabel" class="text-xs text-indigo-600 font-medium mt-0.5">—</div>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+          <div class="text-xs font-medium text-slate-500">Unidades (Acumulado año)</div>
+          <div id="kpiYtdUnits" class="text-2xl font-bold text-slate-900 mt-1 tabular-nums">0</div>
+          <div id="kpiYtdLabel" class="text-xs text-slate-500 mt-0.5">—</div>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+          <div class="text-xs font-medium text-slate-500">Registros procesados</div>
+          <div id="kpiTotalRows" class="text-2xl font-bold text-slate-900 mt-1 tabular-nums">0</div>
+          <div id="kpiMatchedRows" class="text-xs text-emerald-600 font-medium mt-0.5">0 clasificados</div>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+          <div class="text-xs font-medium text-slate-500">Sin clasificar (en período)</div>
+          <div id="kpiUnclassified" class="text-2xl font-bold text-amber-600 mt-1 tabular-nums">0</div>
+          <button id="btnGoUnclassified" class="text-xs text-amber-700 hover:underline font-medium mt-0.5 text-left">Ver despachos sin regla &rarr;</button>
+        </div>
+      </div>
+
+      <!-- Period & Filters Toolbar -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 flex flex-wrap items-end justify-between gap-4">
+        <div class="flex flex-wrap items-end gap-3">
+          <div>
+            <label for="selectYear" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Año de corte</label>
+            <select id="selectYear" class="px-3 py-2 text-sm font-medium bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"></select>
+          </div>
+          <div>
+            <label for="selectMonth" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Mes de corte</label>
+            <select id="selectMonth" class="px-3 py-2 text-sm font-medium bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"></select>
+          </div>
+          <div>
+            <label for="filterOrigin" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Origen</label>
+            <select id="filterOrigin" class="px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 min-w-[140px]">
+              <option value="">Todos los orígenes</option>
+            </select>
+          </div>
+          <div>
+            <label for="filterSearch" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Filtro rápido</label>
+            <div class="relative">
+              <input id="filterSearch" type="text" placeholder="Buscar empresa, marca, código..." class="pl-8 pr-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 w-56 sm:w-64" />
+              <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-slate-400 absolute left-2.5 top-2.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+              </svg>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="btnCopyTable" class="px-3.5 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-300 rounded-lg transition flex items-center gap-1.5">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+            </svg>
+            Copiar tabla
+          </button>
+          <button id="btnExportExcel" class="px-3.5 py-2 text-xs sm:text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg shadow-sm transition flex items-center gap-1.5">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+            </svg>
+            Exportar a Excel (.xlsx)
+          </button>
+        </div>
+      </div>
+
+      <!-- Tabs -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="border-b border-slate-200 px-4 flex items-center justify-between flex-wrap gap-2">
+          <div class="flex gap-1">
+            <button id="tabComparative" class="px-4 py-3 text-sm font-semibold border-b-2 border-indigo-600 text-indigo-600 transition">
+              Tabla Comparativa
+            </button>
+            <button id="tabUnclassified" class="px-4 py-3 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-700 transition flex items-center gap-1.5">
+              Sin Clasificar
+              <span id="unclassifiedTabBadge" class="px-1.5 py-0.5 text-[11px] font-semibold bg-amber-100 text-amber-800 rounded-full">0</span>
+            </button>
+          </div>
+          <div id="periodSummaryBadge" class="text-xs text-slate-500 py-2"></div>
+        </div>
+
+        <!-- Tab 1: Comparative Table -->
+        <div id="panelComparative" class="overflow-x-auto">
+          <table id="comparativeTable" class="w-full text-xs sm:text-sm border-collapse">
+            <thead id="comparativeThead" class="bg-slate-50 text-slate-700"></thead>
+            <tbody id="comparativeTbody" class="divide-y divide-slate-200"></tbody>
+          </table>
+        </div>
+
+        <!-- Tab 2: Unclassified Records -->
+        <div id="panelUnclassified" class="hidden">
+          <div class="p-4 bg-amber-50 border-b border-amber-200 text-xs text-amber-900 flex flex-wrap items-center justify-between gap-2">
+            <span>Estos registros del período seleccionado no coincidieron con ninguna regla del diccionario. Podés agregarlos con un clic.</span>
+            <span id="unclassifiedShowingText" class="font-semibold"></span>
+          </div>
+          <div class="overflow-x-auto max-h-[600px]">
+            <table class="w-full text-xs border-collapse">
+              <thead class="bg-slate-100 text-slate-700 sticky top-0 z-10">
+                <tr>
+                  <th class="px-3 py-2.5 text-left font-semibold border-b border-slate-200">Acción</th>
+                  <th class="px-3 py-2.5 text-left font-semibold border-b border-slate-200">Año / Mes</th>
+                  <th class="px-3 py-2.5 text-left font-semibold border-b border-slate-200">Proveedor (A)</th>
+                  <th class="px-3 py-2.5 text-left font-semibold border-b border-slate-200">Pos. SIM (G)</th>
+                  <th class="px-3 py-2.5 text-left font-semibold border-b border-slate-200">Origen (I)</th>
+                  <th class="px-3 py-2.5 text-left font-semibold border-b border-slate-200">Marca (U)</th>
+                  <th class="px-3 py-2.5 text-left font-semibold border-b border-slate-200">Modelo (V)</th>
+                  <th class="px-3 py-2.5 text-left font-semibold border-b border-slate-200">Código (X)</th>
+                  <th class="px-3 py-2.5 text-left font-semibold border-b border-slate-200 min-w-[200px]">Detalle (AA)</th>
+                  <th class="px-3 py-2.5 text-right font-semibold border-b border-slate-200">Cant. (M)</th>
+                  <th class="px-3 py-2.5 text-right font-semibold border-b border-slate-200">Unit. US$ (R)</th>
+                </tr>
+              </thead>
+              <tbody id="unclassifiedTbody" class="divide-y divide-slate-200"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Empty State -->
+    <section id="emptyState" class="bg-white rounded-2xl border border-slate-200 p-10 text-center text-slate-500">
+      <div class="max-w-md mx-auto space-y-2">
+        <div class="text-sm font-semibold text-slate-700">Todavía no cargaste ningún archivo Crudo</div>
+        <p class="text-xs leading-relaxed">
+          Subí tu planilla mensual arriba o tocá <span class="font-semibold text-slate-700">"Cargar datos de ejemplo"</span> para explorar la tabla comparativa y el gestor de productos.
+        </p>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal: Gestionar Productos -->
+  <div id="modalProducts" class="fixed inset-0 z-40 hidden">
+    <div class="absolute inset-0 bg-slate-900/50 backdrop-blur-sm" id="modalProductsBackdrop"></div>
+    <div class="relative z-10 flex items-center justify-center min-h-screen p-3 sm:p-6">
+      <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-6xl max-h-[90vh] flex flex-col overflow-hidden">
+        <!-- Modal Header -->
+        <div class="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-slate-50">
+          <div>
+            <h2 class="text-base sm:text-lg font-bold text-slate-900">Gestionar Productos / Diccionario de Reglas</h2>
+            <p class="text-xs text-slate-500">Configurá cómo se agrupan las empresas, marcas y códigos. Se guarda automáticamente en este navegador.</p>
+          </div>
+          <button id="btnCloseProducts" class="p-2 text-slate-500 hover:text-slate-800 hover:bg-slate-200 rounded-lg transition">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <!-- Modal Toolbar -->
+        <div class="px-5 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 bg-white">
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="btnAddRule" class="px-3 py-1.5 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg transition flex items-center gap-1">
+              + Agregar producto
+            </button>
+            <button id="btnClearRules" class="px-3 py-1.5 text-xs font-medium text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-lg transition">
+              Limpiar lista
+            </button>
+            <button id="btnResetDefaultRules" class="px-3 py-1.5 text-xs font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg transition">
+              Restaurar ejemplos
+            </button>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <input id="importJsonInput" type="file" accept=".json" class="hidden" />
+            <button id="btnImportRules" class="px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg transition">
+              Importar diccionario (.json)
+            </button>
+            <button id="btnExportRules" class="px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg transition">
+              Exportar diccionario (.json)
+            </button>
+          </div>
+        </div>
+
+        <!-- Rules Table -->
+        <div class="flex-1 overflow-auto p-4">
+          <table class="w-full text-xs border-collapse min-w-[900px]">
+            <thead class="bg-slate-100 text-slate-700">
+              <tr>
+                <th class="px-2 py-2 text-left font-semibold border-b border-slate-200 w-10">Color</th>
+                <th class="px-2 py-2 text-left font-semibold border-b border-slate-200">Empresa</th>
+                <th class="px-2 py-2 text-left font-semibold border-b border-slate-200">Marca</th>
+                <th class="px-2 py-2 text-left font-semibold border-b border-slate-200">Modelo</th>
+                <th class="px-2 py-2 text-left font-semibold border-b border-slate-200 w-56">Códigos / Palabras clave (coma)</th>
+                <th class="px-2 py-2 text-left font-semibold border-b border-slate-200">Proveedor (A)</th>
+                <th class="px-2 py-2 text-left font-semibold border-b border-slate-200">Pos. SIM (G)</th>
+                <th class="px-2 py-2 text-left font-semibold border-b border-slate-200">Origen (I)</th>
+                <th class="px-2 py-2 text-center font-semibold border-b border-slate-200 w-20">Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="rulesTbody" class="divide-y divide-slate-200"></tbody>
+          </table>
+        </div>
+
+        <!-- Modal Footer -->
+        <div class="px-5 py-3 border-t border-slate-200 bg-slate-50 flex items-center justify-between gap-3">
+          <span class="text-xs text-slate-500">Las búsquedas en Códigos / Palabras clave no distinguen mayúsculas y revisan Col X (Código), V (Modelo), U (Marca) y AA (Detalle).</span>
+          <button id="btnDoneProducts" class="px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition">
+            Guardar y Recalcular
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Ajustar Columnas -->
+  <div id="modalColumns" class="fixed inset-0 z-40 hidden">
+    <div class="absolute inset-0 bg-slate-900/50 backdrop-blur-sm" id="modalColumnsBackdrop"></div>
+    <div class="relative z-10 flex items-center justify-center min-h-screen p-4">
+      <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-xl overflow-hidden">
+        <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+          <div>
+            <h2 class="text-base font-bold text-slate-900">Ajustar mapeo de columnas</h2>
+            <p class="text-xs text-slate-500">Ingresá la letra de columna de tu Excel (ej: A, B, AA) si el formato varía.</p>
+          </div>
+          <button id="btnCloseColumns" class="p-2 text-slate-500 hover:text-slate-800 hover:bg-slate-200 rounded-lg">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+        <div id="columnsFormGrid" class="p-5 grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs"></div>
+        <div class="px-5 py-3 border-t border-slate-200 bg-slate-50 flex items-center justify-between">
+          <button id="btnResetColumns" class="px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-200 rounded-lg">Restaurar por defecto</button>
+          <button id="btnSaveColumns" class="px-4 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg">Aplicar cambios</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // CONSTANTS & DEFAULT CONFIG
+    // =========================================================================
+    const STORAGE_KEYS = {
+      RULES: 'analizador_crudo_rules_v1',
+      COLS: 'analizador_crudo_cols_v1'
+    };
+
+    const MONTH_NAMES = [
+      'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
+      'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'
+    ];
+
+    const MONTH_LOOKUP = {
+      '1': 1, '01': 1, 'ene': 1, 'enero': 1, 'jan': 1, 'january': 1,
+      '2': 2, '02': 2, 'feb': 2, 'febrero': 2, 'february': 2,
+      '3': 3, '03': 3, 'mar': 3, 'marzo': 3, 'march': 3,
+      '4': 4, '04': 4, 'abr': 4, 'abril': 4, 'apr': 4, 'april': 4,
+      '5': 5, '05': 5, 'may': 5, 'mayo': 5,
+      '6': 6, '06': 6, 'jun': 6, 'junio': 6, 'june': 6,
+      '7': 7, '07': 7, 'jul': 7, 'julio': 7, 'july': 7,
+      '8': 8, '08': 8, 'ago': 8, 'agosto': 8, 'aug': 8, 'august': 8,
+      '9': 9, '09': 9, 'sep': 9, 'sept': 9, 'set': 9, 'septiembre': 9, 'setiembre': 9, 'september': 9,
+      '10': 10, 'oct': 10, 'octubre': 10, 'october': 10,
+      '11': 11, 'nov': 11, 'noviembre': 11, 'november': 11,
+      '12': 12, 'dic': 12, 'diciembre': 12, 'dec': 12, 'december': 12
+    };
+
+    const DEFAULT_COL_MAP = {
+      proveedor: 'A',
+      anio: 'B',
+      mes: 'C',
+      posSim: 'G',
+      origen: 'I',
+      cantidad: 'M',
+      precioUnit: 'R',
+      marca: 'U',
+      modelo: 'V',
+      codigo: 'X',
+      detalle: 'AA'
+    };
+
+    const COL_LABELS = {
+      proveedor: 'Proveedor / Razón social',
+      anio: 'Año',
+      mes: 'Mes',
+      posSim: 'Posición SIM',
+      origen: 'Origen (opcional)',
+      cantidad: 'Cantidad declarada',
+      precioUnit: 'Precio unit. (US$)',
+      marca: 'Marca',
+      modelo: 'Modelo',
+      codigo: 'Código',
+      detalle: 'Detalle'
+    };
+
+    const DEFAULT_RULES = [
+      { id: cryptoId(), empresa: 'ISKO', color: '#10b981', marca: 'Rayner', modelo: 'EMV', keywords: 'RAO200E', proveedor: '', posSim: '', origen: '' },
+      { id: cryptoId(), empresa: 'ISKO', color: '#10b981', marca: 'Rayner', modelo: 'EMV Tórica', keywords: 'RAO210T', proveedor: '', posSim: '', origen: '' },
+      { id: cryptoId(), empresa: 'Rosinov (GSJ)', color: '#f59e0b', marca: 'Ophthalmo Pro', modelo: 'ZOE', keywords: 'ZOE', proveedor: '', posSim: '', origen: '' },
+      { id: cryptoId(), empresa: 'Rosinov (GSJ)', color: '#f59e0b', marca: 'HANITA LENSES', modelo: 'EXTENDED', keywords: 'EXTEND SL EZ, EXTEND SL EAZY', proveedor: '', posSim: '', origen: '' },
+      { id: cryptoId(), empresa: 'Rosinov (GSJ)', color: '#f59e0b', marca: 'HANITA LENSES', modelo: 'EXTENDED TORIC', keywords: 'EXTEND TORIC EASY', proveedor: '', posSim: '', origen: '' },
+      { id: cryptoId(), empresa: 'Alcon', color: '#2563eb', marca: 'Alcon', modelo: 'Clareon Vivity', keywords: 'CNWET, CNAET', proveedor: '', posSim: '', origen: '' },
+      { id: cryptoId(), empresa: 'Alcon', color: '#2563eb', marca: 'Alcon', modelo: 'Clareon Vivity Tórica', keywords: 'CNWET, CNAET, CNATT', proveedor: '', posSim: '', origen: '' },
+      { id: cryptoId(), empresa: 'Astatec', color: '#9333ea', marca: 'Zeiss', modelo: 'AT LARA 829MP', keywords: 'AT LARA 829MP', proveedor: '', posSim: '', origen: '' },
+      { id: cryptoId(), empresa: 'Astatec', color: '#9333ea', marca: 'Zeiss', modelo: 'AT LARA toric 929M/MP', keywords: 'AT LARA 929M, AT LARA TORIC', proveedor: '', posSim: '', origen: '' },
+      { id: cryptoId(), empresa: 'MED', color: '#1e3a8a', marca: 'Teleon', modelo: 'Acunex Vario', keywords: 'AN6V', proveedor: '', posSim: '', origen: '' },
+      { id: cryptoId(), empresa: 'MED', color: '#1e3a8a', marca: 'Teleon', modelo: 'LENTIS Comfort', keywords: 'LS-313 MF15', proveedor: '', posSim: '', origen: '' },
+      { id: cryptoId(), empresa: 'MED', color: '#1e3a8a', marca: 'Teleon', modelo: 'LENTIS Comfort Toric', keywords: 'LS-313 MF15 T0-T6', proveedor: '', posSim: '', origen: '' },
+      { id: cryptoId(), empresa: 'Gamma Vision', color: '#db2777', marca: 'Bausch&Lomb', modelo: 'IC-8', keywords: 'IC-8', proveedor: '', posSim: '', origen: '' },
+      { id: cryptoId(), empresa: 'Gamma Vision', color: '#db2777', marca: 'CareGroup', modelo: 'Magnificent', keywords: 'AS 6A', proveedor: '', posSim: '', origen: '' }
+    ];
+
+    // =========================================================================
+    // STATE
+    // =========================================================================
+    let state = {
+      rules: loadRules(),
+      colMap: loadColMap(),
+      rawRows: [],        // Array of parsed row objects
+      years: [],          // Available years sorted desc
+      selectedYear: null,
+      selectedMonth: null,
+      selectedOrigin: '',
+      searchQuery: '',
+      lastReport: null    // Cached report for export/copy
+    };
+
+    // =========================================================================
+    // HELPERS
+    // =========================================================================
+    function cryptoId() {
+      return 'r_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+    }
+
+    function loadRules() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEYS.RULES);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed)) return parsed;
+        }
+      } catch (e) {
+        console.warn('Error leyendo reglas:', e);
+      }
+      return JSON.parse(JSON.stringify(DEFAULT_RULES));
+    }
+
+    function saveRules() {
+      try {
+        localStorage.setItem(STORAGE_KEYS.RULES, JSON.stringify(state.rules));
+      } catch (e) {
+        showToast('No se pudieron guardar las reglas en el navegador.', 'error');
+      }
+      updateRuleCountBadge();
+    }
+
+    function loadColMap() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEYS.COLS);
+        if (saved) return { ...DEFAULT_COL_MAP, ...JSON.parse(saved) };
+      } catch (e) {}
+      return { ...DEFAULT_COL_MAP };
+    }
+
+    function saveColMap() {
+      try {
+        localStorage.setItem(STORAGE_KEYS.COLS, JSON.stringify(state.colMap));
+      } catch (e) {}
+    }
+
+    function colLetterToIndex(letter) {
+      if (!letter) return -1;
+      const clean = String(letter).trim().toUpperCase().replace(/[^A-Z]/g, '');
+      if (!clean) return -1;
+      let idx = 0;
+      for (let i = 0; i < clean.length; i++) {
+        idx = idx * 26 + (clean.charCodeAt(i) - 64);
+      }
+      return idx - 1;
+    }
+
+    function parseNumber(val) {
+      if (val === null || val === undefined || val === '') return 0;
+      if (typeof val === 'number') return Number.isFinite(val) ? val : 0;
+      let s = String(val).trim();
+      if (!s) return 0;
+      s = s.replace(/\s+/g, '').replace(/\$/g, '');
+      const hasComma = s.includes(',');
+      const hasDot = s.includes('.');
+      if (hasComma && hasDot) {
+        if (s.lastIndexOf(',') > s.lastIndexOf('.')) {
+          s = s.replace(/\./g, '').replace(',', '.');
+        } else {
+          s = s.replace(/,/g, '');
+        }
+      } else if (hasComma) {
+        s = s.replace(',', '.');
+      }
+      const num = parseFloat(s);
+      return Number.isFinite(num) ? num : 0;
+    }
+
+    function parseMonth(val) {
+      if (val === null || val === undefined || val === '') return null;
+      const s = String(val).trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+      if (MONTH_LOOKUP[s]) return MONTH_LOOKUP[s];
+      const n = parseInt(s, 10);
+      if (n >= 1 && n <= 12) return n;
+      return null;
+    }
+
+    function formatUnits(n) {
+      return Math.round(n || 0).toLocaleString('es-AR');
+    }
+
+    function formatUSD(n) {
+      if (!n || !Number.isFinite(n)) return '$0,00';
+      return '$' + n.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function shiftMonth(year, month, delta) {
+      let m = month + delta;
+      let y = year;
+      while (m <= 0) {
+        m += 12;
+        y -= 1;
+      }
+      while (m > 12) {
+        m -= 12;
+        y += 1;
+      }
+      return { year: y, month: m };
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toastContainer');
+      const colors = {
+        success: 'bg-emerald-600 text-white',
+        error: 'bg-rose-600 text-white',
+        info: 'bg-slate-800 text-white'
+      };
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg text-xs sm:text-sm font-medium flex items-center justify-between gap-3 transition-all ${colors[type] || colors.info}`;
+      el.innerHTML = `<span>${escapeHtml(message)}</span>`;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(8px)';
+        setTimeout(() => el.remove(), 250);
+      }, 3200);
+    }
+
+    function updateRuleCountBadge() {
+      document.getElementById('ruleCountBadge').textContent = state.rules.length;
+    }
+
+    // =========================================================================
+    // FILE READING & PARSING (SheetJS)
+    // =========================================================================
+    function handleFile(file) {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        try {
+          const data = new Uint8Array(e.target.result);
+          const workbook = XLSX.read(data, { type: 'array' });
+          const firstSheetName = workbook.SheetNames[0];
+          const sheet = workbook.Sheets[firstSheetName];
+          const matrix = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+          processMatrix(matrix, file.name);
+        } catch (err) {
+          console.error(err);
+          showToast('Error al leer el archivo. Verificá que sea un .xlsx, .xls o .csv válido.', 'error');
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    function processMatrix(matrix, fileName) {
+      const idx = {};
+      for (const [k, letter] of Object.entries(state.colMap)) {
+        idx[k] = colLetterToIndex(letter);
+      }
+
+      const parsedRows = [];
+      for (let r = 0; r < matrix.length; r++) {
+        const row = matrix[r];
+        if (!Array.isArray(row) || row.length === 0) continue;
+
+        const anioRaw = row[idx.anio];
+        const anio = parseInt(String(anioRaw).trim(), 10);
+        const mes = parseMonth(row[idx.mes]);
+        // Skip header or invalid rows
+        if (!anio || anio < 1990 || anio > 2100 || !mes) continue;
+
+        const cantidad = parseNumber(row[idx.cantidad]);
+        const precioUnit = parseNumber(row[idx.precioUnit]);
+
+        parsedRows.push({
+          proveedor: String(row[idx.proveedor] ?? '').trim(),
+          anio,
+          mes,
+          posSim: String(row[idx.posSim] ?? '').trim(),
+          origen: String(row[idx.origen] ?? '').trim(),
+          cantidad,
+          precioUnit,
+          marca: String(row[idx.marca] ?? '').trim(),
+          modelo: String(row[idx.modelo] ?? '').trim(),
+          codigo: String(row[idx.codigo] ?? '').trim(),
+          detalle: String(row[idx.detalle] ?? '').trim()
+        });
+      }
+
+      if (parsedRows.length === 0) {
+        showToast('No se encontraron filas válidas con Año y Mes. Revisá el botón "Ajustar columnas".', 'error');
+        return;
+      }
+
+      state.rawRows = parsedRows;
+
+      // Show file badge
+      const badge = document.getElementById('loadedFileName');
+      badge.textContent = `✓ ${fileName} (${parsedRows.length.toLocaleString('es-AR')} registros)`;
+      badge.classList.remove('hidden');
+
+      // Populate years & detect latest period
+      const yearSet = new Set(parsedRows.map(r => r.anio));
+      state.years = Array.from(yearSet).sort((a, b) => b - a);
+      const latestYear = state.years[0];
+      const latestMonth = Math.max(...parsedRows.filter(r => r.anio === latestYear).map(r => r.mes));
+
+      state.selectedYear = latestYear;
+      state.selectedMonth = latestMonth;
+
+      // Populate selectors
+      populatePeriodSelectors();
+      populateOriginFilter();
+
+      document.getElementById('emptyState').classList.add('hidden');
+      document.getElementById('controlsBar').classList.remove('hidden');
+
+      renderReport();
+      showToast(`Archivo cargado: ${parsedRows.length.toLocaleString('es-AR')} registros listos.`);
+    }
+
+    function populatePeriodSelectors() {
+      const selY = document.getElementById('selectYear');
+      const selM = document.getElementById('selectMonth');
+      selY.innerHTML = state.years.map(y => `<option value="${y}">${y}</option>`).join('');
+      selY.value = state.selectedYear;
+
+      selM.innerHTML = MONTH_NAMES.map((name, i) => `<option value="${i + 1}">${name}</option>`).join('');
+      selM.value = state.selectedMonth;
+    }
+
+    function populateOriginFilter() {
+      const origins = Array.from(new Set(state.rawRows.map(r => r.origen).filter(Boolean))).sort();
+      const sel = document.getElementById('filterOrigin');
+      const current = state.selectedOrigin;
+      sel.innerHTML = `<option value="">Todos los orígenes</option>` +
+        origins.map(o => `<option value="${escapeHtml(o)}">${escapeHtml(o)}</option>`).join('');
+      sel.value = origins.includes(current) ? current : '';
+    }
+
+    // =========================================================================
+    // MATCHING & REPORT ENGINE
+    // =========================================================================
+    function matchesRule(row, rule) {
+      // Optional filters
+      if (rule.proveedor && !row.proveedor.toLowerCase().includes(rule.proveedor.toLowerCase())) return false;
+      if (rule.posSim && !row.posSim.toLowerCase().includes(rule.posSim.toLowerCase())) return false;
+      if (rule.origen && !row.origen.toLowerCase().includes(rule.origen.toLowerCase())) return false;
+
+      const kws = String(rule.keywords || '')
+        .split(',')
+        .map(s => s.trim().toLowerCase())
+        .filter(Boolean);
+
+      if (kws.length === 0) return false;
+
+      const haystack = `${row.codigo} ${row.modelo} ${row.marca} ${row.detalle}`.toLowerCase();
+      return kws.some(kw => haystack.includes(kw));
+    }
+
+    function calcBucket(rows) {
+      let units = 0;
+      let totalVal = 0;
+      for (const r of rows) {
+        units += r.cantidad;
+        totalVal += r.cantidad * r.precioUnit;
+      }
+      return {
+        units,
+        avgCost: units > 0 ? totalVal / units : 0
+      };
+    }
+
+    function renderReport() {
+      if (state.rawRows.length === 0) return;
+
+      const y = Number(state.selectedYear);
+      const m = Number(state.selectedMonth);
+      const prevYear = y - 1;
+
+      const p1 = { year: y, month: m };             // Último mes vencido
+      const p2 = shiftMonth(y, m, -1);              // Mes anterior
+      const p3 = shiftMonth(y, m, -2);              // Mes previo
+
+      const hasPrevYear = state.rawRows.some(r => r.anio === prevYear);
+
+      // Filter by origin if selected
+      const baseRows = state.selectedOrigin
+        ? state.rawRows.filter(r => r.origen === state.selectedOrigin)
+        : state.rawRows;
+
+      // Determine rows in current analysis scope (for unclassified tracking)
+      const inScope = r => (
+        (r.anio === y && r.mes <= m) ||
+        (r.anio === p2.year && r.mes === p2.month) ||
+        (r.anio === p3.year && r.mes === p3.month)
+      );
+
+      // Prepare buckets per rule
+      const ruleBuckets = state.rules.map(rule => ({
+        rule,
+        m1: [],
+        m2: [],
+        m3: [],
+        ytd: [],
+        prevY: []
+      }));
+
+      const unclassifiedRows = [];
+      let matchedScopeCount = 0;
+
+      for (const row of baseRows) {
+        let matchedAny = false;
+        for (let i = 0; i < state.rules.length; i++) {
+          if (matchesRule(row, state.rules[i])) {
+            matchedAny = true;
+            const b = ruleBuckets[i];
+            if (row.anio === p1.year && row.mes === p1.month) b.m1.push(row);
+            if (row.anio === p2.year && row.mes === p2.month) b.m2.push(row);
+            if (row.anio === p3.year && row.mes === p3.month) b.m3.push(row);
+            if (row.anio === y && row.mes <= m) b.ytd.push(row);
+            if (row.anio === prevYear) b.prevY.push(row);
+          }
+        }
+        if (inScope(row)) {
+          if (matchedAny) {
+            matchedScopeCount++;
+          } else {
+            unclassifiedRows.push(row);
+          }
+        }
+      }
+
+      // Compute final metrics
+      const q = state.searchQuery.trim().toLowerCase();
+      let computedRows = ruleBuckets.map(b => ({
+        rule: b.rule,
+        m1: calcBucket(b.m1),
+        m2: calcBucket(b.m2),
+        m3: calcBucket(b.m3),
+        ytd: calcBucket(b.ytd),
+        prevY: calcBucket(b.prevY)
+      }));
+
+      if (q) {
+        computedRows = computedRows.filter(item => {
+          const r = item.rule;
+          return `${r.empresa} ${r.marca} ${r.modelo} ${r.keywords}`.toLowerCase().includes(q);
+        });
+      }
+
+      // Update KPIs
+      const totalM1Units = computedRows.reduce((s, x) => s + x.m1.units, 0);
+      const totalYtdUnits = computedRows.reduce((s, x) => s + x.ytd.units, 0);
+
+      document.getElementById('kpiLastMonthUnits').textContent = formatUnits(totalM1Units);
+      document.getElementById('kpiLastMonthLabel').textContent = `${MONTH_NAMES[p1.month - 1]} ${p1.year}`;
+      document.getElementById('kpiYtdUnits').textContent = formatUnits(totalYtdUnits);
+      document.getElementById('kpiYtdLabel').textContent = `${y} hasta ${MONTH_NAMES[m - 1]}`;
+      document.getElementById('kpiTotalRows').textContent = formatUnits(baseRows.length);
+      document.getElementById('kpiMatchedRows').textContent = `${formatUnits(matchedScopeCount)} clasificados en período`;
+      document.getElementById('kpiUnclassified').textContent = formatUnits(unclassifiedRows.length);
+      document.getElementById('unclassifiedTabBadge').textContent = formatUnits(unclassifiedRows.length);
+      document.getElementById('periodSummaryBadge').textContent =
+        `Trimestre: ${MONTH_NAMES[p3.month - 1].slice(0, 3)} ${p3.year} · ${MONTH_NAMES[p2.month - 1].slice(0, 3)} ${p2.year} · ${MONTH_NAMES[p1.month - 1].slice(0, 3)} ${p1.year}`;
+
+      // Render Comparative Table Header
+      const thead = document.getElementById('comparativeThead');
+      thead.innerHTML = `
+        <tr class="text-[11px] uppercase tracking-wider text-slate-600">
+          <th rowspan="2" class="px-3 py-2.5 text-left font-bold border-b border-r border-slate-200 bg-slate-100">Empresa</th>
+          <th colspan="2" class="px-3 py-1.5 text-center font-bold border-b border-r border-slate-200 bg-slate-100">Producto</th>
+          <th rowspan="2" class="px-3 py-2.5 text-left font-bold border-b border-r border-slate-200 bg-slate-100 min-w-[140px]">Comentarios / Códigos</th>
+          <th colspan="6" class="px-3 py-1.5 text-center font-bold border-b border-r border-slate-200 bg-indigo-100 text-indigo-900">Último trimestre</th>
+          <th colspan="2" class="px-3 py-1.5 text-center font-bold border-b ${hasPrevYear ? 'border-r' : ''} border-slate-200 bg-slate-200 text-slate-800">${y} hasta ${MONTH_NAMES[m - 1]}</th>
+          ${hasPrevYear ? `<th colspan="2" class="px-3 py-1.5 text-center font-bold border-b border-slate-200 bg-slate-100 text-slate-700">${prevYear} total</th>` : ''}
+        </tr>
+        <tr class="text-[11px] font-semibold">
+          <th class="px-3 py-2 text-left border-b border-r border-slate-200 bg-slate-50">Marca</th>
+          <th class="px-3 py-2 text-left border-b border-r border-slate-200 bg-slate-50 min-w-[150px]">Modelo</th>
+
+          <th colspan="2" class="px-2 py-1.5 text-center border-b border-r border-slate-200 bg-cyan-50 text-cyan-900">${MONTH_NAMES[p1.month - 1]} ${p1.year}<div class="text-[10px] font-normal text-cyan-700">Unid. / Costo</div></th>
+          <th colspan="2" class="px-2 py-1.5 text-center border-b border-r border-slate-200 bg-cyan-50 text-cyan-900">${MONTH_NAMES[p2.month - 1]} ${p2.year}<div class="text-[10px] font-normal text-cyan-700">Unid. / Costo</div></th>
+          <th colspan="2" class="px-2 py-1.5 text-center border-b border-r border-slate-200 bg-cyan-50 text-cyan-900">${MONTH_NAMES[p3.month - 1]} ${p3.year}<div class="text-[10px] font-normal text-cyan-700">Unid. / Costo</div></th>
+
+          <th class="px-2.5 py-2 text-right border-b border-r border-slate-200 bg-slate-100">Cantidad</th>
+          <th class="px-2.5 py-2 text-right border-b ${hasPrevYear ? 'border-r' : ''} border-slate-200 bg-slate-100">Precio US$</th>
+          ${hasPrevYear ? `
+            <th class="px-2.5 py-2 text-right border-b border-r border-slate-200 bg-slate-50">Cantidad</th>
+            <th class="px-2.5 py-2 text-right border-b border-slate-200 bg-slate-50">Precio US$</th>
+          ` : ''}
+        </tr>
+      `;
+
+      // Group rows consecutively by Empresa for rowspan
+      const groups = [];
+      for (const item of computedRows) {
+        const last = groups[groups.length - 1];
+        if (last && last.empresa === item.rule.empresa) {
+          last.items.push(item);
+        } else {
+          groups.push({ empresa: item.rule.empresa, color: item.rule.color || '#334155', items: [item] });
+        }
+      }
+
+      const tbody = document.getElementById('comparativeTbody');
+      if (groups.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="${hasPrevYear ? 14 : 12}" class="px-4 py-8 text-center text-slate-500">No hay productos que coincidan con el filtro actual.</td></tr>`;
+      } else {
+        let html = '';
+        for (const g of groups) {
+          g.items.forEach((item, idx) => {
+            const r = item.rule;
+            html += `<tr class="hover:bg-slate-50 transition">`;
+            if (idx === 0) {
+              html += `
+                <td rowspan="${g.items.length}" class="px-3 py-2 font-bold text-white text-center align-middle border-r border-slate-200 whitespace-nowrap" style="background-color: ${escapeHtml(g.color)};">
+                  ${escapeHtml(g.empresa || 'Sin empresa')}
+                </td>
+              `;
+            }
+            html += `
+              <td class="px-3 py-2 border-r border-slate-200 font-medium text-slate-800 whitespace-nowrap">${escapeHtml(r.marca)}</td>
+              <td class="px-3 py-2 border-r border-slate-200 text-slate-700">${escapeHtml(r.modelo)}</td>
+              <td class="px-3 py-2 border-r border-slate-200 text-xs italic text-slate-500">${escapeHtml(r.keywords)}</td>
+
+              <td class="px-2.5 py-2 text-right tabular-nums border-r border-slate-100 font-medium">${formatUnits(item.m1.units)}</td>
+              <td class="px-2.5 py-2 text-right tabular-nums border-r border-slate-200 text-slate-700">${formatUSD(item.m1.avgCost)}</td>
+
+              <td class="px-2.5 py-2 text-right tabular-nums border-r border-slate-100">${formatUnits(item.m2.units)}</td>
+              <td class="px-2.5 py-2 text-right tabular-nums border-r border-slate-200 text-slate-700">${formatUSD(item.m2.avgCost)}</td>
+
+              <td class="px-2.5 py-2 text-right tabular-nums border-r border-slate-100">${formatUnits(item.m3.units)}</td>
+              <td class="px-2.5 py-2 text-right tabular-nums border-r border-slate-200 text-slate-700">${formatUSD(item.m3.avgCost)}</td>
+
+              <td class="px-2.5 py-2 text-right tabular-nums border-r border-slate-100 font-semibold bg-slate-50/70">${formatUnits(item.ytd.units)}</td>
+              <td class="px-2.5 py-2 text-right tabular-nums ${hasPrevYear ? 'border-r border-slate-200' : ''} font-semibold bg-slate-50/70 text-slate-900">${formatUSD(item.ytd.avgCost)}</td>
+
+              ${hasPrevYear ? `
+                <td class="px-2.5 py-2 text-right tabular-nums border-r border-slate-100 text-slate-600">${formatUnits(item.prevY.units)}</td>
+                <td class="px-2.5 py-2 text-right tabular-nums text-slate-600">${formatUSD(item.prevY.avgCost)}</td>
+              ` : ''}
+            </tr>`;
+          });
+        }
+        tbody.innerHTML = html;
+      }
+
+      // Render Unclassified Table (capped at 300 rows for speed)
+      const uTbody = document.getElementById('unclassifiedTbody');
+      const displayLimit = 300;
+      const toShow = unclassifiedRows.slice(0, displayLimit);
+      document.getElementById('unclassifiedShowingText').textContent =
+        unclassifiedRows.length > displayLimit
+          ? `Mostrando ${displayLimit} de ${unclassifiedRows.length}`
+          : `${unclassifiedRows.length} registros`;
+
+      if (toShow.length === 0) {
+        uTbody.innerHTML = `<tr><td colspan="11" class="px-4 py-8 text-center text-emerald-700 font-medium">¡Excelente! Todos los registros del período están clasificados.</td></tr>`;
+      } else {
+        uTbody.innerHTML = toShow.map((row, idx) => `
+          <tr class="hover:bg-amber-50/40 transition">
+            <td class="px-3 py-2 border-r border-slate-100 whitespace-nowrap">
+              <button onclick="quickAddRuleFromUnclassified(${idx})" class="px-2 py-1 text-[11px] font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-md transition">
+                + Agregar como producto
+              </button>
+            </td>
+            <td class="px-3 py-2 whitespace-nowrap text-slate-600">${row.anio} / ${MONTH_NAMES[row.mes - 1]}</td>
+            <td class="px-3 py-2 text-slate-700">${escapeHtml(row.proveedor)}</td>
+            <td class="px-3 py-2 font-mono text-[11px] text-slate-600">${escapeHtml(row.posSim)}</td>
+            <td class="px-3 py-2 text-slate-600">${escapeHtml(row.origen)}</td>
+            <td class="px-3 py-2 font-medium text-slate-800">${escapeHtml(row.marca)}</td>
+            <td class="px-3 py-2 text-slate-700">${escapeHtml(row.modelo)}</td>
+            <td class="px-3 py-2 font-mono text-[11px] text-indigo-700">${escapeHtml(row.codigo)}</td>
+            <td class="px-3 py-2 text-slate-500 max-w-xs truncate" title="${escapeHtml(row.detalle)}">${escapeHtml(row.detalle)}</td>
+            <td class="px-3 py-2 text-right tabular-nums font-medium">${formatUnits(row.cantidad)}</td>
+            <td class="px-3 py-2 text-right tabular-nums">${formatUSD(row.precioUnit)}</td>
+          </tr>
+        `).join('');
+      }
+
+      // Cache for quick add & export
+      window._currentUnclassifiedSlice = toShow;
+      state.lastReport = { p1, p2, p3, y, m, prevYear, hasPrevYear, computedRows };
+    }
+
+    window.quickAddRuleFromUnclassified = function (idx) {
+      const row = window._currentUnclassifiedSlice?.[idx];
+      if (!row) return;
+      state.rules.push({
+        id: cryptoId(),
+        empresa: row.proveedor ? row.proveedor.split(' ')[0] : 'Nueva Empresa',
+        color: '#4f46e5',
+        marca: row.marca || '',
+        modelo: row.modelo || '',
+        keywords: row.codigo || row.modelo || row.detalle.slice(0, 20),
+        proveedor: '',
+        posSim: '',
+        origen: ''
+      });
+      saveRules();
+      openProductsModal();
+      showToast('Producto agregado al final de la lista. Revisalo y guardá.', 'info');
+    };
+
+    // =========================================================================
+    // EXPORT TO EXCEL & COPY TABLE
+    // =========================================================================
+    function exportToExcel() {
+      if (!state.lastReport) return;
+      const { p1, p2, p3, y, m, prevYear, hasPrevYear, computedRows } = state.lastReport;
+
+      const headers = [
+        'Empresa', 'Marca', 'Modelo', 'Comentarios / Códigos',
+        `${MONTH_NAMES[p1.month - 1]} ${p1.year} - Unidades`, `${MONTH_NAMES[p1.month - 1]} ${p1.year} - Costo US$`,
+        `${MONTH_NAMES[p2.month - 1]} ${p2.year} - Unidades`, `${MONTH_NAMES[p2.month - 1]} ${p2.year} - Costo US$`,
+        `${MONTH_NAMES[p3.month - 1]} ${p3.year} - Unidades`, `${MONTH_NAMES[p3.month - 1]} ${p3.year} - Costo US$`,
+        `${y} hasta ${MONTH_NAMES[m - 1]} - Cantidad`, `${y} hasta ${MONTH_NAMES[m - 1]} - Precio US$`
+      ];
+      if (hasPrevYear) {
+        headers.push(`${prevYear} total - Cantidad`, `${prevYear} total - Precio US$`);
+      }
+
+      const data = [headers];
+      for (const item of computedRows) {
+        const r = item.rule;
+        const row = [
+          r.empresa, r.marca, r.modelo, r.keywords,
+          item.m1.units, Number(item.m1.avgCost.toFixed(2)),
+          item.m2.units, Number(item.m2.avgCost.toFixed(2)),
+          item.m3.units, Number(item.m3.avgCost.toFixed(2)),
+          item.ytd.units, Number(item.ytd.avgCost.toFixed(2))
+        ];
+        if (hasPrevYear) {
+          row.push(item.prevY.units, Number(item.prevY.avgCost.toFixed(2)));
+        }
+        data.push(row);
+      }
+
+      const ws = XLSX.utils.aoa_to_sheet(data);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Comparativa');
+      XLSX.writeFile(wb, `Analisis_Mercado_${y}_${MONTH_NAMES[m - 1]}.xlsx`);
+      showToast('Archivo Excel exportado correctamente.');
+    }
+
+    function copyTableToClipboard() {
+      if (!state.lastReport) return;
+      const { p1, p2, p3, y, m, prevYear, hasPrevYear, computedRows } = state.lastReport;
+      const lines = [];
+      const h = [
+        'Empresa', 'Marca', 'Modelo', 'Códigos',
+        `${MONTH_NAMES[p1.month - 1]} Unid`, `${MONTH_NAMES[p1.month - 1]} Costo`,
+        `${MONTH_NAMES[p2.month - 1]} Unid`, `${MONTH_NAMES[p2.month - 1]} Costo`,
+        `${MONTH_NAMES[p3.month - 1]} Unid`, `${MONTH_NAMES[p3.month - 1]} Costo`,
+        `${y} Cant`, `${y} Precio US$`
+      ];
+      if (hasPrevYear) h.push(`${prevYear} Cant`, `${prevYear} Precio US$`);
+      lines.push(h.join('\t'));
+
+      for (const item of computedRows) {
+        const r = item.rule;
+        const row = [
+          r.empresa, r.marca, r.modelo, r.keywords,
+          item.m1.units, formatUSD(item.m1.avgCost),
+          item.m2.units, formatUSD(item.m2.avgCost),
+          item.m3.units, formatUSD(item.m3.avgCost),
+          item.ytd.units, formatUSD(item.ytd.avgCost)
+        ];
+        if (hasPrevYear) row.push(item.prevY.units, formatUSD(item.prevY.avgCost));
+        lines.push(row.join('\t'));
+      }
+
+      const ta = document.createElement('textarea');
+      ta.value = lines.join('\n');
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast('Tabla copiada. Ya podés pegarla en Excel o Google Sheets.');
+      } catch (e) {
+        showToast('No se pudo copiar automáticamente.', 'error');
+      }
+      document.body.removeChild(ta);
+    }
+
+    // =========================================================================
+    // PRODUCT RULES MODAL
+    // =========================================================================
+    function openProductsModal() {
+      renderRulesEditor();
+      document.getElementById('modalProducts').classList.remove('hidden');
+    }
+
+    function closeProductsModal() {
+      saveRules();
+      document.getElementById('modalProducts').classList.add('hidden');
+      if (state.rawRows.length > 0) renderReport();
+    }
+
+    function renderRulesEditor() {
+      const tbody = document.getElementById('rulesTbody');
+      tbody.innerHTML = state.rules.map((r, i) => `
+        <tr class="hover:bg-slate-50">
+          <td class="px-2 py-1.5">
+            <input type="color" value="${escapeHtml(r.color || '#2563eb')}" onchange="updateRuleField(${i}, 'color', this.value)" class="w-8 h-7 rounded cursor-pointer border border-slate-300" />
+          </td>
+          <td class="px-2 py-1.5">
+            <input type="text" value="${escapeHtml(r.empresa)}" onchange="updateRuleField(${i}, 'empresa', this.value)" class="w-full px-2 py-1 border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-indigo-500" />
+          </td>
+          <td class="px-2 py-1.5">
+            <input type="text" value="${escapeHtml(r.marca)}" onchange="updateRuleField(${i}, 'marca', this.value)" class="w-full px-2 py-1 border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-indigo-500" />
+          </td>
+          <td class="px-2 py-1.5">
+            <input type="text" value="${escapeHtml(r.modelo)}" onchange="updateRuleField(${i}, 'modelo', this.value)" class="w-full px-2 py-1 border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-indigo-500" />
+          </td>
+          <td class="px-2 py-1.5">
+            <input type="text" value="${escapeHtml(r.keywords)}" onchange="updateRuleField(${i}, 'keywords', this.value)" placeholder="Ej: RAO200E, RAO210" class="w-full px-2 py-1 border border-slate-300 rounded font-mono text-[11px] focus:outline-none focus:ring-1 focus:ring-indigo-500" />
+          </td>
+          <td class="px-2 py-1.5">
+            <input type="text" value="${escapeHtml(r.proveedor)}" onchange="updateRuleField(${i}, 'proveedor', this.value)" placeholder="Opcional" class="w-full px-2 py-1 border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-indigo-500" />
+          </td>
+          <td class="px-2 py-1.5">
+            <input type="text" value="${escapeHtml(r.posSim)}" onchange="updateRuleField(${i}, 'posSim', this.value)" placeholder="Opcional" class="w-full px-2 py-1 border border-slate-300 rounded font-mono text-[11px] focus:outline-none focus:ring-1 focus:ring-indigo-500" />
+          </td>
+          <td class="px-2 py-1.5">
+            <input type="text" value="${escapeHtml(r.origen)}" onchange="updateRuleField(${i}, 'origen', this.value)" placeholder="Opcional" class="w-full px-2 py-1 border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-indigo-500" />
+          </td>
+          <td class="px-2 py-1.5 text-center whitespace-nowrap">
+            <button onclick="duplicateRule(${i})" class="p-1 text-slate-500 hover:text-indigo-600" title="Duplicar">
+              <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 inline" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" /></svg>
+            </button>
+            <button onclick="deleteRule(${i})" class="p-1 text-slate-500 hover:text-rose-600" title="Eliminar">
+              <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 inline" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+            </button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    window.updateRuleField = function (idx, field, val) {
+      if (state.rules[idx]) {
+        state.rules[idx][field] = val;
+        saveRules();
+      }
+    };
+
+    window.duplicateRule = function (idx) {
+      const orig = state.rules[idx];
+      if (!orig) return;
+      state.rules.splice(idx + 1, 0, { ...orig, id: cryptoId() });
+      saveRules();
+      renderRulesEditor();
+    };
+
+    window.deleteRule = function (idx) {
+      state.rules.splice(idx, 1);
+      saveRules();
+      renderRulesEditor();
+    };
+
+    // =========================================================================
+    // COLUMNS MODAL
+    // =========================================================================
+    function openColumnsModal() {
+      const grid = document.getElementById('columnsFormGrid');
+      grid.innerHTML = Object.keys(DEFAULT_COL_MAP).map(key => `
+        <div>
+          <label class="block text-[11px] font-semibold text-slate-600 mb-1">${COL_LABELS[key]}</label>
+          <input data-col-key="${key}" type="text" value="${escapeHtml(state.colMap[key])}" class="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg uppercase font-mono text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+      `).join('');
+      document.getElementById('modalColumns').classList.remove('hidden');
+    }
+
+    // =========================================================================
+    // SAMPLE DATA GENERATOR
+    // =========================================================================
+    function loadSampleData() {
+      const sample = [
+        ['ISKO S.A.', 2026, 'Noviembre', '9021.39.20.000', 'REINO UNIDO', 406, 87.35, 'Rayner', 'EMV', 'RAO200E', 'Lente intraocular hidrofílica RAO200E'],
+        ['ISKO S.A.', 2026, 'Octubre', '9021.39.20.000', 'REINO UNIDO', 353, 87.45, 'Rayner', 'EMV', 'RAO200E', 'Lente intraocular RAO200E'],
+        ['ISKO S.A.', 2026, 'Septiembre', '9021.39.20.000', 'REINO UNIDO', 409, 87.26, 'Rayner', 'EMV', 'RAO200E', 'Lente intraocular RAO200E'],
+        ['ISKO S.A.', 2026, 'Noviembre', '9021.39.20.000', 'REINO UNIDO', 125, 170.39, 'Rayner', 'EMV Torica', 'RAO210T', 'Lente tórica RAO210T'],
+        ['ISKO S.A.', 2026, 'Octubre', '9021.39.20.000', 'REINO UNIDO', 140, 170.58, 'Rayner', 'EMV Torica', 'RAO210T', 'Lente tórica RAO210T'],
+        ['ISKO S.A.', 2025, 'Diciembre', '9021.39.20.000', 'REINO UNIDO', 4726, 84.10, 'Rayner', 'EMV', 'RAO200E', 'Anual 2025'],
+        ['Alcon Argentina', 2026, 'Noviembre', '9021.39.20.000', 'EEUU', 192, 546.04, 'Alcon', 'Clareon Vivity', 'CNWET', 'Lente EDOF Clareon Vivity'],
+        ['Alcon Argentina', 2026, 'Octubre', '9021.39.20.000', 'EEUU', 238, 534.16, 'Alcon', 'Clareon Vivity', 'CNAET', 'Lente EDOF CNAET'],
+        ['Alcon Argentina', 2026, 'Noviembre', '9021.39.20.000', 'EEUU', 244, 705.85, 'Alcon', 'Vivity Toric', 'CNATT', 'Lente tórica CNATT'],
+        ['Astatec S.A.', 2026, 'Noviembre', '9021.39.20.000', 'ALEMANIA', 10, 315.11, 'Zeiss', 'AT LARA', 'AT LARA 829MP', 'Zeiss AT LARA 829MP'],
+        ['Astatec S.A.', 2026, 'Octubre', '9021.39.20.000', 'ALEMANIA', 66, 323.07, 'Zeiss', 'AT LARA', 'AT LARA 829MP', 'Zeiss AT LARA 829MP'],
+        ['MED S.R.L.', 2026, 'Noviembre', '9021.39.20.000', 'ALEMANIA', 164, 125.30, 'Teleon', 'LENTIS Comfort', 'LS-313 MF15', 'Lente LS-313 MF15'],
+        ['MED S.R.L.', 2026, 'Noviembre', '9021.39.20.000', 'ALEMANIA', 35, 143.18, 'Teleon', 'Acunex Vario', 'AN6V', 'Lente AN6V'],
+        ['Rosinov GSJ', 2026, 'Noviembre', '9021.39.20.000', 'ISRAEL', 2, 122.14, 'Hanita', 'Extended Toric', 'EXTEND TORIC EASY', 'Hanita Extended Toric'],
+        ['Gamma Vision', 2026, 'Octubre', '9021.39.20.000', 'INDIA', 4, 60.00, 'CareGroup', 'Magnificent', 'AS 6A', 'Lente intraocular AS 6A'],
+        ['Importadora Nueva', 2026, 'Noviembre', '9021.39.20.000', 'SUIZA', 18, 210.50, 'Medicontur', 'Liberty', '677MY', 'Lente nueva sin clasificar en diccionario']
+      ];
+
+      // Convert sample to full matrix matching DEFAULT_COL_MAP
+      const header = new Array(28).fill('');
+      const matrix = [header];
+      for (const s of sample) {
+        const row = new Array(28).fill('');
+        row[0] = s[0];   // A: proveedor
+        row[1] = s[1];   // B: anio
+        row[2] = s[2];   // C: mes
+        row[6] = s[3];   // G: posSim
+        row[8] = s[4];   // I: origen
+        row[12] = s[5];  // M: cantidad
+        row[17] = s[6];  // R: precioUnit
+        row[20] = s[7];  // U: marca
+        row[21] = s[8];  // V: modelo
+        row[23] = s[9];  // X: codigo
+        row[26] = s[10]; // AA: detalle
+        matrix.push(row);
+      }
+      processMatrix(matrix, 'Datos_de_ejemplo_2026.xlsx');
+    }
+
+    // =========================================================================
+    // EVENT LISTENERS
+    // =========================================================================
+    document.addEventListener('DOMContentLoaded', () => {
+      updateRuleCountBadge();
+
+      // Upload / Drag & Drop
+      const dropZone = document.getElementById('dropZone');
+      const fileInput = document.getElementById('fileInput');
+      dropZone.addEventListener('click', () => fileInput.click());
+      fileInput.addEventListener('change', (e) => handleFile(e.target.files[0]));
+      ['dragenter', 'dragover'].forEach(evt => {
+        dropZone.addEventListener(evt, (e) => {
+          e.preventDefault();
+          dropZone.classList.add('drop-active');
+        });
+      });
+      ['dragleave', 'drop'].forEach(evt => {
+        dropZone.addEventListener(evt, (e) => {
+          e.preventDefault();
+          dropZone.classList.remove('drop-active');
+        });
+      });
+      dropZone.addEventListener('drop', (e) => {
+        const file = e.dataTransfer?.files?.[0];
+        if (file) handleFile(file);
+      });
+
+      document.getElementById('btnLoadSample').addEventListener('click', loadSampleData);
+
+      // Filters
+      document.getElementById('selectYear').addEventListener('change', (e) => {
+        state.selectedYear = Number(e.target.value);
+        renderReport();
+      });
+      document.getElementById('selectMonth').addEventListener('change', (e) => {
+        state.selectedMonth = Number(e.target.value);
+        renderReport();
+      });
+      document.getElementById('filterOrigin').addEventListener('change', (e) => {
+        state.selectedOrigin = e.target.value;
+        renderReport();
+      });
+      document.getElementById('filterSearch').addEventListener('input', (e) => {
+        state.searchQuery = e.target.value;
+        renderReport();
+      });
+
+      // Tabs
+      const tabComp = document.getElementById('tabComparative');
+      const tabUncl = document.getElementById('tabUnclassified');
+      const panComp = document.getElementById('panelComparative');
+      const panUncl = document.getElementById('panelUnclassified');
+
+      function switchTab(which) {
+        if (which === 'comp') {
+          tabComp.className = 'px-4 py-3 text-sm font-semibold border-b-2 border-indigo-600 text-indigo-600 transition';
+          tabUncl.className = 'px-4 py-3 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-700 transition flex items-center gap-1.5';
+          panComp.classList.remove('hidden');
+          panUncl.classList.add('hidden');
+        } else {
+          tabUncl.className = 'px-4 py-3 text-sm font-semibold border-b-2 border-amber-500 text-amber-700 transition flex items-center gap-1.5';
+          tabComp.className = 'px-4 py-3 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-700 transition';
+          panUncl.classList.remove('hidden');
+          panComp.classList.add('hidden');
+        }
+      }
+      tabComp.addEventListener('click', () => switchTab('comp'));
+      tabUncl.addEventListener('click', () => switchTab('uncl'));
+      document.getElementById('btnGoUnclassified').addEventListener('click', () => switchTab('uncl'));
+
+      // Export & Copy
+      document.getElementById('btnExportExcel').addEventListener('click', exportToExcel);
+      document.getElementById('btnCopyTable').addEventListener('click', copyTableToClipboard);
+
+      // Products Modal
+      document.getElementById('btnManageProducts').addEventListener('click', openProductsModal);
+      document.getElementById('btnCloseProducts').addEventListener('click', closeProductsModal);
+      document.getElementById('btnDoneProducts').addEventListener('click', closeProductsModal);
+      document.getElementById('modalProductsBackdrop').addEventListener('click', closeProductsModal);
+
+      document.getElementById('btnAddRule').addEventListener('click', () => {
+        state.rules.push({
+          id: cryptoId(), empresa: '', color: '#4f46e5', marca: '', modelo: '', keywords: '', proveedor: '', posSim: '', origen: ''
+        });
+        saveRules();
+        renderRulesEditor();
+      });
+
+      document.getElementById('btnClearRules').addEventListener('click', () => {
+        state.rules = [];
+        saveRules();
+        renderRulesEditor();
+        showToast('Lista limpiada.', 'info');
+      });
+
+      document.getElementById('btnResetDefaultRules').addEventListener('click', () => {
+        state.rules = JSON.parse(JSON.stringify(DEFAULT_RULES));
+        saveRules();
+        renderRulesEditor();
+        showToast('Reglas de ejemplo restauradas.');
+      });
+
+      document.getElementById('btnExportRules').addEventListener('click', () => {
+        const blob = new Blob([JSON.stringify(state.rules, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'diccionario_productos.json';
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('Diccionario exportado (.json).');
+      });
+
+      document.getElementById('btnImportRules').addEventListener('click', () => {
+        document.getElementById('importJsonInput').click();
+      });
+      document.getElementById('importJsonInput').addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          try {
+            const parsed = JSON.parse(ev.target.result);
+            if (!Array.isArray(parsed)) throw new Error('Invalid JSON');
+            state.rules = parsed.map(r => ({ ...r, id: r.id || cryptoId() }));
+            saveRules();
+            renderRulesEditor();
+            showToast(`Diccionario importado (${state.rules.length} reglas).`);
+          } catch (err) {
+            showToast('El archivo JSON no tiene un formato válido.', 'error');
+          }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      });
+
+      // Columns Modal
+      document.getElementById('btnColumns').addEventListener('click', openColumnsModal);
+      document.getElementById('btnCloseColumns').addEventListener('click', () => document.getElementById('modalColumns').classList.add('hidden'));
+      document.getElementById('modalColumnsBackdrop').addEventListener('click', () => document.getElementById('modalColumns').classList.add('hidden'));
+      document.getElementById('btnResetColumns').addEventListener('click', () => {
+        state.colMap = { ...DEFAULT_COL_MAP };
+        saveColMap();
+        openColumnsModal();
+        showToast('Columnas restauradas al formato por defecto.', 'info');
+      });
+      document.getElementById('btnSaveColumns').addEventListener('click', () => {
+        document.querySelectorAll('#columnsFormGrid input[data-col-key]').forEach(inp => {
+          state.colMap[inp.dataset.colKey] = inp.value.trim().toUpperCase();
+        });
+        saveColMap();
+        document.getElementById('modalColumns').classList.add('hidden');
+        showToast('Mapeo de columnas actualizado. Volvé a cargar tu archivo para aplicarlo.');
+      });
+    });
+  </script>
+</body>
+</html>
