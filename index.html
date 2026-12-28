@@ -349,7 +349,16 @@
       font-weight: 700;
       text-align: center;
       font-size: 12.5px;
-      min-width: 115px;
+      min-width: 120px;
+    }
+    .auto-hint {
+      display: inline-block;
+      font-size: 10px;
+      color: #64748b;
+      background: #f1f5f9;
+      border-radius: 4px;
+      padding: 1px 5px;
+      margin-right: 2px;
     }
 
     /* Celdas editables de Marca, Modelo y Códigos */
@@ -699,30 +708,34 @@
         <input type="hidden" id="editRuleId" />
         <div class="field">
           <label>Empresa</label>
-          <input type="text" id="rEmpresa" placeholder="Ej: Alcon" />
+          <input type="text" id="rEmpresa" placeholder="Ej: ISKO" />
         </div>
         <div class="field">
           <label>Color Empresa</label>
           <input type="color" id="rColor" value="#1e3a8a" style="padding:2px; width:100%;" />
         </div>
         <div class="field">
+          <label>Proveedor (Col. A, opcional)</label>
+          <input type="text" id="rProveedor" placeholder="Si vacío, usa Empresa (* = todos)" />
+        </div>
+        <div class="field">
           <label>Nombre visible (Marca)</label>
-          <input type="text" id="rMarca" placeholder="Ej: Alcon" />
+          <input type="text" id="rMarca" placeholder="Ej: Oculus Surgical" />
         </div>
         <div class="field">
           <label>Modo Marca (Col. U)</label>
           <select id="rBrandMatchMode">
-            <option value="exact">Exacta (Col. U Marca)</option>
             <option value="contains">Contiene (Col. U Marca)</option>
+            <option value="exact">Exacta (Col. U Marca)</option>
           </select>
         </div>
         <div class="field">
           <label>Filtro Marcas (opcional, coma)</label>
-          <input type="text" id="rBrands" placeholder="Ej: CLAREON VIVITY CLAREON" />
+          <input type="text" id="rBrands" placeholder="Si vacío, usa Marca (* = todas)" />
         </div>
         <div class="field">
           <label>Nombre visible (Modelo)</label>
-          <input type="text" id="rModelo" placeholder="Ej: Clareon Vivity" />
+          <input type="text" id="rModelo" placeholder="Ej: BIOM Ready (175mm)" />
         </div>
         <div class="field">
           <label>Modo Modelo (Col. V)</label>
@@ -739,16 +752,12 @@
           <label>Modo Código (Col. X)</label>
           <select id="rMatchMode">
             <option value="exact">Exacta (Col. X Código)</option>
-            <option value="contains">Contiene (X, V, U, AA)</option>
+            <option value="contains">Contiene (solo Col. X Código)</option>
           </select>
         </div>
         <div class="field">
           <label>Códigos (separados por coma)</label>
-          <input type="text" id="rCodes" placeholder="Ej: CNWET0." />
-        </div>
-        <div class="field">
-          <label>Proveedor (opcional, Col. A)</label>
-          <input type="text" id="rProveedor" placeholder="Filtro parcial opcional" />
+          <input type="text" id="rCodes" placeholder="Ej: 54419" />
         </div>
         <div class="field">
           <label>Posición SIM (opcional, Col. G)</label>
@@ -759,18 +768,19 @@
         </div>
       </div>
       <div style="font-size:11.5px; color:var(--muted); margin-bottom:10px;">
-        <strong>Tip:</strong> si cargás filtros en <em>Marca</em>, <em>Modelo</em> y/o <em>Código</em>, la fila del Crudo debe cumplir todos los filtros que tengan valores cargados. Los que dejes vacíos se ignoran (ideal cuando en el Excel dice <code>SIN MODELO</code>).
+        <strong>Cruce seguro:</strong> si dejás vacío <em>Proveedor</em> o <em>Filtro Marcas</em>, la búsqueda se restringe automáticamente usando los valores de <strong>Empresa</strong> y <strong>Marca</strong> que pusiste arriba. Si un Excel usa otro nombre y necesitás omitir ese filtro, escribí <code>*</code>. El filtro <em>Códigos</em> siempre busca únicamente en la <strong>Columna X</strong>.
       </div>
       <div class="table-wrap">
         <table style="min-width:980px;">
           <thead>
             <tr>
               <th>Empresa</th>
+              <th>Proveedor (A)</th>
               <th>Marca / Modelo</th>
               <th>Filtros Marca (U)</th>
               <th>Filtros Modelo (V)</th>
               <th>Filtros Código (X)</th>
-              <th>Proveedor / SIM</th>
+              <th>SIM (G)</th>
               <th>Acciones</th>
             </tr>
           </thead>
@@ -847,11 +857,13 @@
     return {
       ...r,
       brands: Array.isArray(r.brands) ? r.brands : [],
-      brandMatchMode: r.brandMatchMode || "exact",
+      brandMatchMode: r.brandMatchMode || "contains",
       models: Array.isArray(r.models) ? r.models : [],
       modelMatchMode: r.modelMatchMode || "exact",
       codes: Array.isArray(r.codes) ? r.codes : [],
-      matchMode: r.matchMode || "exact"
+      matchMode: r.matchMode || "exact",
+      proveedor: typeof r.proveedor === "string" ? r.proveedor : "",
+      sim: typeof r.sim === "string" ? r.sim : ""
     };
   }
 
@@ -889,7 +901,6 @@
       }
     } catch (e) {}
 
-    // Todo usuario nuevo arranca en blanco
     profiles = [];
     activeProfileId = null;
   }
@@ -1230,8 +1241,7 @@
         _origN: norm(r[8]),
         _marcaN: norm(r[20]),
         _modN: norm(r[21]),
-        _codN: norm(r[23]),
-        _searchN: norm([r[23], r[21], r[20], r[26]].join(" "))
+        _codN: norm(r[23])
       });
     }
 
@@ -1268,35 +1278,53 @@
       sims.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join("");
   }
 
+  // Motor de cruce estricto:
+  // - Si Proveedor (Col. A) está vacío, usa automáticamente Empresa como filtro. ("*" = omitir)
+  // - Si Filtro Marcas (Col. U) está vacío, usa automáticamente Marca visible como filtro. ("*" = omitir)
+  // - Si Filtro Modelos (Col. V) tiene valores, los exige (si está vacío se omite por filas "SIN MODELO").
+  // - Código siempre busca únicamente en Columna X (Exacta o Contiene).
   function matchesRule(row, rule) {
-    if (rule.proveedor && !row._provN.includes(norm(rule.proveedor))) return false;
-    if (rule.sim && !row._simN.includes(norm(rule.sim))) return false;
-
-    const brands = (rule.brands || []).map(norm).filter(Boolean);
-    const models = (rule.models || []).map(norm).filter(Boolean);
-    const codes = (rule.codes || []).map(norm).filter(Boolean);
-
-    if (brands.length === 0 && models.length === 0 && codes.length === 0) return false;
-
-    if (brands.length > 0) {
-      const brandOk = (rule.brandMatchMode === "exact")
-        ? brands.includes(row._marcaN)
-        : brands.some(b => row._marcaN.includes(b));
-      if (!brandOk) return false;
+    const provExplicit = norm(rule.proveedor);
+    if (provExplicit !== "*") {
+      const provTarget = provExplicit || norm(rule.empresa);
+      if (provTarget && !row._provN.includes(provTarget)) return false;
     }
 
-    if (models.length > 0) {
+    if (rule.sim && norm(rule.sim) !== "*" && !row._simN.includes(norm(rule.sim))) return false;
+
+    const brandsExplicit = (rule.brands || []).map(norm).filter(Boolean);
+    const ignoreBrand = brandsExplicit.length === 1 && brandsExplicit[0] === "*";
+    if (!ignoreBrand) {
+      if (brandsExplicit.length > 0) {
+        const brandOk = (rule.brandMatchMode === "exact")
+          ? brandsExplicit.includes(row._marcaN)
+          : brandsExplicit.some(b => row._marcaN.includes(b));
+        if (!brandOk) return false;
+      } else {
+        const marcaFallback = norm(rule.marca);
+        if (marcaFallback && !row._marcaN.includes(marcaFallback)) return false;
+      }
+    }
+
+    const models = (rule.models || []).map(norm).filter(Boolean);
+    const ignoreModel = models.length === 1 && models[0] === "*";
+    if (!ignoreModel && models.length > 0) {
       const modelOk = (rule.modelMatchMode === "exact")
         ? models.includes(row._modN)
         : models.some(m => row._modN.includes(m));
       if (!modelOk) return false;
     }
 
+    const codes = (rule.codes || []).map(norm).filter(Boolean);
     if (codes.length > 0) {
       const codeOk = (rule.matchMode === "exact")
         ? codes.includes(row._codN)
-        : codes.some(c => row._searchN.includes(c));
+        : codes.some(c => row._codN.includes(c));
       if (!codeOk) return false;
+    }
+
+    if (brandsExplicit.length === 0 && !norm(rule.marca) && models.length === 0 && codes.length === 0) {
+      return false;
     }
 
     return true;
@@ -1319,7 +1347,7 @@
   function buildFilterChips(rule, field, chipClass, placeholder, alwaysShowBadge) {
     const items = rule[field] || [];
     const modeKey = MODE_KEYS[field];
-    const mode = rule[modeKey] || "exact";
+    const mode = rule[modeKey] || (field === "brands" ? "contains" : "exact");
     const label = FIELD_LABELS[field];
 
     const badgeHtml = mode === "exact"
@@ -1329,6 +1357,10 @@
     const chipsHtml = items.map((val, idx) =>
       `<span class="code-chip ${chipClass}">${escapeHtml(val)}<button title="Quitar ${label.toLowerCase()}" onclick="removeInlineItem('${rule.id}', '${field}', ${idx})">×</button></span>`
     ).join("");
+
+    const autoHint = (field === "brands" && items.length === 0 && norm(rule.marca))
+      ? `<span class="auto-hint" title="Al no haber filtro manual, busca por el nombre visible de Marca">Auto: ${escapeHtml(rule.marca)}</span>`
+      : "";
 
     const editorHtml = (openInlineEditor && openInlineEditor.ruleId === rule.id && openInlineEditor.field === field)
       ? `<div class="inline-code-editor">
@@ -1341,6 +1373,7 @@
 
     return `
       <div class="code-chips">
+        ${autoHint}
         ${chipsHtml}
         ${(alwaysShowBadge || items.length > 0) ? badgeHtml : ""}
         <button class="code-add-btn" title="Agregar filtro de ${label}" onclick="openInlineEditorFn('${rule.id}', '${field}')">+</button>
@@ -1403,7 +1436,7 @@
     const groupedRows = [];
     for (const rule of rules) {
       if (q) {
-        const hay = norm([rule.empresa, rule.marca, ...(rule.brands || []), rule.modelo, ...(rule.models || []), ...(rule.codes || [])].join(" "));
+        const hay = norm([rule.empresa, rule.proveedor, rule.marca, ...(rule.brands || []), rule.modelo, ...(rule.models || []), ...(rule.codes || [])].join(" "));
         if (!hay.includes(q)) continue;
       }
 
@@ -1452,7 +1485,6 @@
           </div>
         </div>`;
     } else {
-      // Agrupar por empresa para rowspan visual
       const companyCounts = {};
       groupedRows.forEach(g => companyCounts[g.rule.empresa] = (companyCounts[g.rule.empresa] || 0) + 1);
       const renderedComp = new Set();
@@ -1481,7 +1513,7 @@
         </thead><tbody>`;
 
       lastExportMatrix = [
-        ["Empresa", "Marca", "Modo Marca", "Filtros Marca", "Modelo", "Modo Modelo", "Filtros Modelo", "Modo Código", "Códigos",
+        ["Empresa", "Proveedor filtro", "Marca", "Modo Marca", "Filtros Marca", "Modelo", "Modo Modelo", "Filtros Modelo", "Modo Código", "Códigos",
          `${MONTHS[p0.monthIdx]} ${p0.year} Unid.`, `${MONTHS[p0.monthIdx]} ${p0.year} Costo`,
          `${MONTHS[p1.monthIdx]} ${p1.year} Unid.`, `${MONTHS[p1.monthIdx]} ${p1.year} Costo`,
          `${MONTHS[p2.monthIdx]} ${p2.year} Unid.`, `${MONTHS[p2.monthIdx]} ${p2.year} Costo`,
@@ -1525,9 +1557,10 @@
 
         lastExportMatrix.push([
           r.empresa,
+          r.proveedor || `Auto: ${r.empresa}`,
           r.marca,
           r.brandMatchMode === "exact" ? "Exacta" : "Contiene",
-          (r.brands || []).join(", "),
+          (r.brands || []).join(", ") || `Auto: ${r.marca}`,
           r.modelo,
           r.modelMatchMode === "exact" ? "Exacta" : "Contiene",
           (r.models || []).join(", "),
@@ -1602,35 +1635,39 @@
     const data = lastComputed.get(ruleId);
     if (!data) return;
     const stats = data[bucket];
+    const r = data.rule;
     const labels = { s0: "Último mes vencido", s1: "Mes anterior", s2: "Mes previo", sYtd: "Acumulado año", sPy: "Año anterior" };
-    const brandTxt = (data.rule.brands && data.rule.brands.length)
-      ? `Marca (${data.rule.brandMatchMode === "exact" ? "Exacta" : "Contiene"}): ${data.rule.brands.join(", ")}`
-      : `Marca: sin filtro`;
-    const modTxt = (data.rule.models && data.rule.models.length)
-      ? `Modelo (${data.rule.modelMatchMode === "exact" ? "Exacta" : "Contiene"}): ${data.rule.models.join(", ")}`
+    const provTxt = r.proveedor
+      ? (r.proveedor === "*" ? "Proveedor: omitido (*)" : `Proveedor: ${r.proveedor}`)
+      : `Proveedor (auto): ${r.empresa}`;
+    const brandTxt = (r.brands && r.brands.length)
+      ? `Marca (${r.brandMatchMode === "exact" ? "Exacta" : "Contiene"}): ${r.brands.join(", ")}`
+      : `Marca (auto): ${r.marca || "—"}`;
+    const modTxt = (r.models && r.models.length)
+      ? `Modelo (${r.modelMatchMode === "exact" ? "Exacta" : "Contiene"}): ${r.models.join(", ")}`
       : `Modelo: sin filtro`;
-    const codTxt = (data.rule.codes && data.rule.codes.length)
-      ? `Código (${data.rule.matchMode === "exact" ? "Exacta" : "Contiene"}): ${data.rule.codes.join(", ")}`
+    const codTxt = (r.codes && r.codes.length)
+      ? `Código (${r.matchMode === "exact" ? "Exacta" : "Contiene"} Col. X): ${r.codes.join(", ")}`
       : `Código: sin filtro`;
 
     document.getElementById("auditTitle").textContent =
-      `Auditoría: ${data.rule.marca} ${data.rule.modelo} — ${labels[bucket]}`;
+      `Auditoría: ${r.marca} ${r.modelo} — ${labels[bucket]}`;
     document.getElementById("auditSummary").textContent =
-      `Filas sumadas: ${stats.rows.length} · Total unidades: ${fmtInt(stats.qty)} · Costo promedio ponderado: ${fmtUsd(stats.cost)} · ${brandTxt} · ${modTxt} · ${codTxt}`;
+      `Filas sumadas: ${stats.rows.length} · Total unidades: ${fmtInt(stats.qty)} · Costo promedio ponderado: ${fmtUsd(stats.cost)} · ${provTxt} · ${brandTxt} · ${modTxt} · ${codTxt}`;
 
     const tbody = document.getElementById("auditTableBody");
     tbody.innerHTML = stats.rows.length
-      ? stats.rows.map(r => `<tr>
-          <td>${r.monthName} ${r.year}</td>
-          <td>${escapeHtml(r.proveedor)}</td>
-          <td>${escapeHtml(r.sim)}</td>
-          <td>${escapeHtml(r.origen)}</td>
-          <td>${escapeHtml(r.marca)}</td>
-          <td>${escapeHtml(r.modelo)}</td>
-          <td><code>${escapeHtml(r.codigo)}</code></td>
-          <td class="num">${fmtInt(r.qty)}</td>
-          <td class="num">${fmtUsd(r.price)}</td>
-          <td class="num">${fmtUsd(r.qty * r.price)}</td>
+      ? stats.rows.map(row => `<tr>
+          <td>${row.monthName} ${row.year}</td>
+          <td>${escapeHtml(row.proveedor)}</td>
+          <td>${escapeHtml(row.sim)}</td>
+          <td>${escapeHtml(row.origen)}</td>
+          <td>${escapeHtml(row.marca)}</td>
+          <td>${escapeHtml(row.modelo)}</td>
+          <td><code>${escapeHtml(row.codigo)}</code></td>
+          <td class="num">${fmtInt(row.qty)}</td>
+          <td class="num">${fmtUsd(row.price)}</td>
+          <td class="num">${fmtUsd(row.qty * row.price)}</td>
         </tr>`).join("")
       : `<tr><td colspan="10" class="center" style="color:var(--muted); padding:20px;">Sin movimientos en este período.</td></tr>`;
 
@@ -1652,13 +1689,16 @@
     const rules = getActiveRules();
     const tbody = document.getElementById("rulesTableBody");
     if (rules.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="7" class="center" style="padding:24px; color:var(--muted);">Este perfil todavía no tiene productos cargados. Usá el formulario de arriba para agregar el primero.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="8" class="center" style="padding:24px; color:var(--muted);">Este perfil todavía no tiene productos cargados. Usá el formulario de arriba para agregar el primero.</td></tr>`;
       return;
     }
     tbody.innerHTML = rules.map(r => {
+      const pTxt = r.proveedor
+        ? (r.proveedor === "*" ? `<span class="auto-hint">Omitido (*)</span>` : `<code>${escapeHtml(r.proveedor)}</code>`)
+        : `<span class="auto-hint">Auto: ${escapeHtml(r.empresa)}</span>`;
       const bBadge = (r.brands && r.brands.length)
         ? `${r.brandMatchMode === "exact" ? `<span class="badge badge-exact">Exacta</span>` : `<span class="badge badge-contains">Contiene</span>`} <code>${escapeHtml(r.brands.join(", "))}</code>`
-        : `<span style="color:var(--muted); font-size:11px;">—</span>`;
+        : (r.marca ? `<span class="auto-hint">Auto: ${escapeHtml(r.marca)}</span>` : `<span style="color:var(--muted); font-size:11px;">—</span>`);
       const mBadge = (r.models && r.models.length)
         ? `${r.modelMatchMode === "exact" ? `<span class="badge badge-exact">Exacta</span>` : `<span class="badge badge-contains">Contiene</span>`} <code>${escapeHtml(r.models.join(", "))}</code>`
         : `<span style="color:var(--muted); font-size:11px;">—</span>`;
@@ -1667,11 +1707,12 @@
         : `<span style="color:var(--muted); font-size:11px;">—</span>`;
       return `<tr>
         <td><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${r.color};margin-right:6px;"></span><strong>${escapeHtml(r.empresa)}</strong></td>
+        <td>${pTxt}</td>
         <td>${escapeHtml(r.marca)} — ${escapeHtml(r.modelo)}</td>
         <td>${bBadge}</td>
         <td>${mBadge}</td>
         <td>${cBadge}</td>
-        <td style="font-size:11px; color:var(--muted);">${escapeHtml([r.proveedor, r.sim].filter(Boolean).join(" | ") || "—")}</td>
+        <td style="font-size:11px; color:var(--muted);">${escapeHtml(r.sim || "—")}</td>
         <td style="white-space:nowrap;">
           <button class="btn-sm" onclick="editRule('${r.id}')">Editar</button>
           <button class="btn-sm btn-danger" onclick="deleteRule('${r.id}')">Borrar</button>
@@ -1687,6 +1728,7 @@
     const id = document.getElementById("editRuleId").value;
     const empresa = document.getElementById("rEmpresa").value.trim();
     const color = document.getElementById("rColor").value;
+    const proveedor = document.getElementById("rProveedor").value.trim();
     const marca = document.getElementById("rMarca").value.trim();
     const brandMatchMode = document.getElementById("rBrandMatchMode").value;
     const brands = document.getElementById("rBrands").value.split(",").map(s => s.trim()).filter(Boolean);
@@ -1695,15 +1737,14 @@
     const models = document.getElementById("rModels").value.split(",").map(s => s.trim()).filter(Boolean);
     const matchMode = document.getElementById("rMatchMode").value;
     const codes = document.getElementById("rCodes").value.split(",").map(s => s.trim()).filter(Boolean);
-    const proveedor = document.getElementById("rProveedor").value.trim();
     const sim = document.getElementById("rSim").value.trim();
 
-    if (!empresa || !modelo || (brands.length === 0 && codes.length === 0 && models.length === 0)) {
-      alert("Completá Empresa, Nombre visible y al menos un filtro de Marca, Modelo o Código.");
+    if (!empresa || !modelo) {
+      alert("Completá al menos Empresa y Nombre visible (Modelo).");
       return;
     }
 
-    const payload = { id: id || ("r_" + Date.now()), empresa, color, marca, brandMatchMode, brands, modelo, modelMatchMode, models, matchMode, codes, proveedor, sim };
+    const payload = { id: id || ("r_" + Date.now()), empresa, color, proveedor, marca, brandMatchMode, brands, modelo, modelMatchMode, models, matchMode, codes, sim };
     if (id) {
       const idx = active.rules.findIndex(r => r.id === id);
       if (idx >= 0) active.rules[idx] = payload;
@@ -1721,15 +1762,15 @@
   function clearRuleForm() {
     document.getElementById("editRuleId").value = "";
     document.getElementById("rEmpresa").value = "";
+    document.getElementById("rProveedor").value = "";
     document.getElementById("rMarca").value = "";
-    document.getElementById("rBrandMatchMode").value = "exact";
+    document.getElementById("rBrandMatchMode").value = "contains";
     document.getElementById("rBrands").value = "";
     document.getElementById("rModelo").value = "";
     document.getElementById("rModelMatchMode").value = "exact";
     document.getElementById("rModels").value = "";
     document.getElementById("rMatchMode").value = "exact";
     document.getElementById("rCodes").value = "";
-    document.getElementById("rProveedor").value = "";
     document.getElementById("rSim").value = "";
     document.getElementById("saveRuleBtn").textContent = "+ Agregar regla";
   }
@@ -1740,15 +1781,15 @@
     document.getElementById("editRuleId").value = r.id;
     document.getElementById("rEmpresa").value = r.empresa;
     document.getElementById("rColor").value = r.color || "#1e3a8a";
+    document.getElementById("rProveedor").value = r.proveedor || "";
     document.getElementById("rMarca").value = r.marca;
-    document.getElementById("rBrandMatchMode").value = r.brandMatchMode || "exact";
+    document.getElementById("rBrandMatchMode").value = r.brandMatchMode || "contains";
     document.getElementById("rBrands").value = (r.brands || []).join(", ");
     document.getElementById("rModelo").value = r.modelo;
     document.getElementById("rModelMatchMode").value = r.modelMatchMode || "exact";
     document.getElementById("rModels").value = (r.models || []).join(", ");
     document.getElementById("rMatchMode").value = r.matchMode || "exact";
     document.getElementById("rCodes").value = (r.codes || []).join(", ");
-    document.getElementById("rProveedor").value = r.proveedor || "";
     document.getElementById("rSim").value = r.sim || "";
     document.getElementById("saveRuleBtn").textContent = "Guardar cambios";
   }
@@ -1766,6 +1807,7 @@
     openRulesModal();
     clearRuleForm();
     document.getElementById("rEmpresa").value = prov.split(" ")[0] || "";
+    document.getElementById("rProveedor").value = prov || "";
     document.getElementById("rMarca").value = marca;
     document.getElementById("rBrands").value = marca || "";
     document.getElementById("rBrandMatchMode").value = "exact";
@@ -1848,7 +1890,6 @@
           return;
         }
 
-        // Compatibilidad con diccionarios antiguos (array simple de reglas)
         if (Array.isArray(parsed)) {
           const name = prompt("Nombre para el perfil importado:", defaultName) || defaultName;
           const newP = {
