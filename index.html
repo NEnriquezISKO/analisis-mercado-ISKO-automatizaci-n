@@ -327,6 +327,7 @@
       font-weight: 700;
     }
     .badge-warn { background: #fef3c7; color: #92400e; }
+    .badge-new { background: #dcfce7; color: #166534; }
     .badge-exact { background: #e0e7ff; color: #3730a3; cursor: pointer; border: 1px solid transparent; }
     .badge-contains { background: #f1f5f9; color: #475569; cursor: pointer; border: 1px solid transparent; }
     .badge-exact:hover, .badge-contains:hover { border-color: #94a3b8; }
@@ -542,6 +543,7 @@
       box-shadow: 0 20px 40px rgba(15, 23, 42, 0.25);
       overflow: hidden;
     }
+    .modal-sm { max-width: 780px; }
     .modal-header {
       padding: 14px 20px;
       border-bottom: 1px solid var(--border);
@@ -593,6 +595,13 @@
       z-index: 1200;
     }
     .toast.show { opacity: 1; }
+    .sync-actions-bar {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+      align-items: center;
+    }
   </style>
 </head>
 <body>
@@ -884,6 +893,42 @@
   </div>
 </div>
 
+<!-- Modal: Importar y Sincronizar Perfiles -->
+<div class="modal-backdrop" id="importMergeModal">
+  <div class="modal modal-sm">
+    <div class="modal-header">
+      <h2>Importar y Sincronizar Perfiles</h2>
+      <button class="btn-sm" onclick="closeModal('importMergeModal')">✕ Cancelar</button>
+    </div>
+    <div class="modal-body">
+      <div id="importMergeSummary" style="margin-bottom:12px; padding:10px 12px; background:#f1f5f9; border-radius:8px; font-size:12.5px;"></div>
+      <div class="sync-actions-bar">
+        <span style="font-size:11.5px; color:var(--muted); font-weight:600;">Para los que ya existen:</span>
+        <button class="btn-sm" onclick="setAllExistingImportAction('merge')">Combinar todos</button>
+        <button class="btn-sm" onclick="setAllExistingImportAction('replace')">Reemplazar todos</button>
+        <button class="btn-sm" onclick="setAllExistingImportAction('skip')">Ignorar todos</button>
+      </div>
+      <div class="table-wrap">
+        <table style="min-width:640px;">
+          <thead>
+            <tr>
+              <th>Perfil en el archivo</th>
+              <th>Estado</th>
+              <th>Productos</th>
+              <th>Acción</th>
+            </tr>
+          </thead>
+          <tbody id="importMergeBody"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button onclick="closeModal('importMergeModal')">Cancelar</button>
+      <button class="btn-primary" onclick="applyPendingImport()">✓ Aplicar importación</button>
+    </div>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <script>
@@ -903,11 +948,11 @@
   let lastComputed = new Map();
   let openInlineEditor = null; // { ruleId, field: 'brands' | 'models' | 'codes' }
   let showHiddenRows = false;
+  let pendingImportItems = [];
 
   const FIELD_LABELS = { brands: "Marca", models: "Modelo", codes: "Código" };
   const MODE_KEYS = { brands: "brandMatchMode", models: "modelMatchMode", codes: "matchMode" };
 
-  // Devuelve el último mes calendario vencido respecto a la fecha actual del navegador
   function getLastClosedCalendarPeriod() {
     const now = new Date();
     const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
@@ -1118,7 +1163,6 @@
     showToast("Productos del perfil vaciados");
   }
 
-  // Funciones para ocultar / mostrar filas individuales o toda una empresa
   function toggleHideRule(ruleId) {
     const rule = getActiveRules().find(r => r.id === ruleId);
     if (!rule) return;
@@ -1199,7 +1243,7 @@
     const t = document.getElementById("toast");
     t.textContent = msg;
     t.classList.add("show");
-    setTimeout(() => t.classList.remove("show"), 2600);
+    setTimeout(() => t.classList.remove("show"), 3000);
   }
 
   function refreshAnalysis() {
@@ -1257,7 +1301,6 @@
     return "$" + (n || 0).toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
 
-  // Edición en línea de Marca, Modelo y Códigos
   function openInlineEditorFn(ruleId, field) {
     if (openInlineEditor && openInlineEditor.ruleId === ruleId && openInlineEditor.field === field) {
       openInlineEditor = null;
@@ -1290,8 +1333,6 @@
     if (!rule) return;
     rule[field] = Array.isArray(rule[field]) ? rule[field] : [];
 
-    // Si en "Marca" estaba usando el filtro automático (lista vacía) y el usuario agrega una variante (ej: TOCPON),
-    // conservamos también la marca principal (ej: TOPCON) para que busque AMBAS automáticamente.
     if (field === "brands" && rule.brands.length === 0 && norm(rule.marca)) {
       const addingWildcard = added.length === 1 && added[0] === "*";
       if (!addingWildcard) {
@@ -1416,7 +1457,6 @@
     const mSel = document.getElementById("cutoffMonth");
     mSel.innerHTML = MONTHS.map((m, i) => `<option value="${i}">${m}</option>`).join("");
 
-    // Siempre arranca en el último mes calendario vencido
     ySel.value = String(cal.year);
     mSel.value = String(cal.monthIdx);
 
@@ -1431,12 +1471,6 @@
       sims.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join("");
   }
 
-  // Motor de cruce estricto:
-  // - Si Proveedor (Col. A) está vacío, usa automáticamente Empresa como filtro. ("*" = omitir)
-  // - Si Filtro Marcas (Col. U) está vacío, usa automáticamente Marca visible como filtro. ("*" = omitir)
-  // - Si Filtro Marcas tiene múltiples valores (ej: TOPCON, TOCPON), acepta cualquiera de ellos (OR).
-  // - Si Filtro Modelos (Col. V) tiene valores, los exige (si está vacío se omite por filas "SIN MODELO").
-  // - Código siempre busca únicamente en Columna X (Exacta o Contiene).
   function matchesRule(row, rule) {
     const provExplicit = norm(rule.proveedor);
     if (provExplicit !== "*") {
@@ -1597,7 +1631,7 @@
     btnHideZeros.style.display = rules.length > 0 ? "inline-flex" : "none";
     if (hiddenCount > 0) {
       btnToggleHidden.style.display = "inline-flex";
-      btnToggleHidden.textContent = showHiddenRows ? `Ocultar (${hiddenCount})` : `👁 Mostrar ocultas (${hiddenCount})`;
+      btnToggleHidden.textContent = showHiddenRows ? `Dejar de ver ocultas (${hiddenCount})` : `👁 Mostrar ocultas (${hiddenCount})`;
       btnToggleHidden.classList.toggle("btn-toggle-active", showHiddenRows);
       btnUnhideAll.style.display = "inline-flex";
     } else {
@@ -1641,7 +1675,6 @@
 
     const unclRows = periodRows.filter(r => !matchedIds.has(r));
 
-    // KPIs
     document.getElementById("kpiLastMonth").textContent = fmtInt(totalLastMonth);
     document.getElementById("kpiLastMonthSub").textContent = `${MONTHS[p0.monthIdx]} ${p0.year}`;
     document.getElementById("kpiYtd").textContent = fmtInt(totalYtd);
@@ -1781,7 +1814,6 @@
       document.getElementById("tabComparative").innerHTML = html;
     }
 
-    // Renderizar tabla Sin Clasificar (primeros 300 para fluidez)
     const sliceUncl = unclRows.slice(0, 300);
     let uHtml = `<table>
       <thead>
@@ -2033,6 +2065,18 @@
     return String(name || "perfil").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "") || "perfil";
   }
 
+  function ruleFingerprint(r) {
+    const codes = (r.codes || []).map(norm).sort().join("|");
+    return [norm(r.empresa), norm(r.marca), norm(r.modelo), codes].join("::");
+  }
+
+  function cloneRulesWithFreshIds(rulesArr) {
+    return (Array.isArray(rulesArr) ? rulesArr : []).map((r, i) => ({
+      ...normalizeRule(r),
+      id: "r_" + Date.now() + "_" + i + "_" + Math.random().toString(16).slice(2, 7)
+    }));
+  }
+
   function exportActiveProfileJson() {
     const active = getActiveProfile();
     if (!active) {
@@ -2071,57 +2115,174 @@
       try {
         const parsed = JSON.parse(evt.target.result);
         const defaultName = file.name.replace(/\.json$/i, "").replace(/^perfil_/, "").replace(/_/g, " ") || "Perfil importado";
+        let incoming = [];
 
         if (parsed && parsed.type === "all_profiles" && Array.isArray(parsed.profiles)) {
-          parsed.profiles.forEach(p => {
-            profiles.push({
-              id: "p_" + Date.now() + "_" + Math.random().toString(16).slice(2),
-              name: p.name || defaultName,
-              rules: Array.isArray(p.rules) ? p.rules.map(normalizeRule) : []
-            });
-          });
-          activeProfileId = profiles[profiles.length - 1].id;
-          persistState();
-          renderAll();
-          showToast(`${parsed.profiles.length} perfil(es) importados`);
-          return;
-        }
-
-        if (parsed && parsed.type === "single_profile" && parsed.profile) {
-          const newP = {
-            id: "p_" + Date.now() + "_" + Math.random().toString(16).slice(2),
-            name: parsed.profile.name || defaultName,
+          incoming = parsed.profiles.map(p => ({
+            name: String(p.name || defaultName).trim(),
+            rules: Array.isArray(p.rules) ? p.rules.map(normalizeRule) : []
+          }));
+        } else if (parsed && parsed.type === "single_profile" && parsed.profile) {
+          incoming = [{
+            name: String(parsed.profile.name || defaultName).trim(),
             rules: Array.isArray(parsed.profile.rules) ? parsed.profile.rules.map(normalizeRule) : []
-          };
-          profiles.push(newP);
-          activeProfileId = newP.id;
-          persistState();
-          renderAll();
-          showToast(`Perfil "${newP.name}" importado`);
-          return;
-        }
-
-        if (Array.isArray(parsed)) {
+          }];
+        } else if (Array.isArray(parsed)) {
           const name = prompt("Nombre para el perfil importado:", defaultName) || defaultName;
-          const newP = {
-            id: "p_" + Date.now() + "_" + Math.random().toString(16).slice(2),
+          incoming = [{
             name: name.trim(),
             rules: parsed.map(normalizeRule)
-          };
-          profiles.push(newP);
-          activeProfileId = newP.id;
-          persistState();
-          renderAll();
-          showToast(`Perfil "${newP.name}" importado`);
+          }];
+        } else {
+          throw new Error("Formato de JSON no reconocido");
+        }
+
+        if (incoming.length === 0) {
+          alert("El archivo JSON no contiene perfiles.");
           return;
         }
 
-        throw new Error("Formato de JSON no reconocido");
+        pendingImportItems = incoming.map((inc, idx) => {
+          const existing = profiles.find(p => norm(p.name) === norm(inc.name));
+          return {
+            idx,
+            name: inc.name,
+            rules: inc.rules,
+            existingId: existing ? existing.id : null,
+            existingCount: existing ? existing.rules.length : 0,
+            action: existing ? "merge" : "add"
+          };
+        });
+
+        const hasConflicts = pendingImportItems.some(item => item.existingId !== null);
+        if (!hasConflicts) {
+          applyPendingImport();
+        } else {
+          openImportMergeModal();
+        }
       } catch (err) {
         alert("Error al importar JSON: " + err.message);
       }
     };
     reader.readAsText(file);
+  }
+
+  function openImportMergeModal() {
+    const newCount = pendingImportItems.filter(i => !i.existingId).length;
+    const dupCount = pendingImportItems.length - newCount;
+    document.getElementById("importMergeSummary").innerHTML =
+      `Se encontraron <strong>${newCount} perfil${newCount === 1 ? "" : "es"} nuevo${newCount === 1 ? "" : "s"}</strong> y <strong>${dupCount} que ya existe${dupCount === 1 ? "" : "n"}</strong> con el mismo nombre. Elegí qué querés hacer con cada uno:`;
+    renderImportMergeBody();
+    document.getElementById("importMergeModal").classList.add("open");
+  }
+
+  function renderImportMergeBody() {
+    const tbody = document.getElementById("importMergeBody");
+    tbody.innerHTML = pendingImportItems.map((item, idx) => {
+      if (!item.existingId) {
+        return `<tr>
+          <td><strong>${escapeHtml(item.name)}</strong></td>
+          <td><span class="badge badge-new">Nuevo</span></td>
+          <td>${item.rules.length} prod.</td>
+          <td>
+            <select style="height:30px; border-radius:6px; border:1px solid #cbd5e1; padding:0 8px;" onchange="pendingImportItems[${idx}].action = this.value">
+              <option value="add" ${item.action === 'add' ? 'selected' : ''}>Agregar</option>
+              <option value="skip" ${item.action === 'skip' ? 'selected' : ''}>Ignorar</option>
+            </select>
+          </td>
+        </tr>`;
+      }
+      return `<tr>
+        <td><strong>${escapeHtml(item.name)}</strong></td>
+        <td><span class="badge badge-warn">Ya existe</span></td>
+        <td>${item.existingCount} actual → ${item.rules.length} archivo</td>
+        <td>
+          <select style="height:30px; border-radius:6px; border:1px solid #cbd5e1; padding:0 8px;" onchange="pendingImportItems[${idx}].action = this.value">
+            <option value="merge" ${item.action === 'merge' ? 'selected' : ''}>Combinar (sumar nuevos)</option>
+            <option value="replace" ${item.action === 'replace' ? 'selected' : ''}>Reemplazar el mío</option>
+            <option value="copy" ${item.action === 'copy' ? 'selected' : ''}>Guardar como copia</option>
+            <option value="skip" ${item.action === 'skip' ? 'selected' : ''}>Ignorar (dejar el mío)</option>
+          </select>
+        </td>
+      </tr>`;
+    }).join("");
+  }
+
+  function setAllExistingImportAction(action) {
+    pendingImportItems.forEach(item => {
+      if (item.existingId) item.action = action;
+    });
+    renderImportMergeBody();
+  }
+
+  function applyPendingImport() {
+    let added = 0, merged = 0, replaced = 0, skipped = 0, mergedNewRules = 0;
+
+    for (const item of pendingImportItems) {
+      if (item.action === "skip") {
+        skipped++;
+        continue;
+      }
+
+      if (item.action === "add" || !item.existingId) {
+        const newP = {
+          id: "p_" + Date.now() + "_" + Math.random().toString(16).slice(2, 7),
+          name: item.name,
+          rules: cloneRulesWithFreshIds(item.rules)
+        };
+        profiles.push(newP);
+        activeProfileId = newP.id;
+        added++;
+        continue;
+      }
+
+      if (item.action === "copy") {
+        const newP = {
+          id: "p_" + Date.now() + "_" + Math.random().toString(16).slice(2, 7),
+          name: `${item.name} (importado)`,
+          rules: cloneRulesWithFreshIds(item.rules)
+        };
+        profiles.push(newP);
+        activeProfileId = newP.id;
+        added++;
+        continue;
+      }
+
+      const target = profiles.find(p => p.id === item.existingId);
+      if (!target) continue;
+
+      if (item.action === "replace") {
+        target.rules = cloneRulesWithFreshIds(item.rules);
+        activeProfileId = target.id;
+        replaced++;
+      } else if (item.action === "merge") {
+        const seen = new Set(target.rules.map(ruleFingerprint));
+        const toAdd = [];
+        for (const r of item.rules) {
+          const fp = ruleFingerprint(r);
+          if (!seen.has(fp)) {
+            seen.add(fp);
+            toAdd.push(r);
+          }
+        }
+        target.rules.push(...cloneRulesWithFreshIds(toAdd));
+        mergedNewRules += toAdd.length;
+        activeProfileId = target.id;
+        merged++;
+      }
+    }
+
+    pendingImportItems = [];
+    closeModal("importMergeModal");
+    persistState();
+    renderAll();
+
+    const parts = [];
+    if (added) parts.push(`${added} agregado${added === 1 ? "" : "s"}`);
+    if (merged) parts.push(`${merged} combinado${merged === 1 ? "" : "s"} (+${mergedNewRules} prod.)`);
+    if (replaced) parts.push(`${replaced} reemplazado${replaced === 1 ? "" : "s"}`);
+    if (skipped) parts.push(`${skipped} ignorado${skipped === 1 ? "" : "s"}`);
+    showToast(parts.length ? `Importación lista: ${parts.join(" · ")}` : "Sin cambios");
   }
 
   function exportToExcel() {
