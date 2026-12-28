@@ -361,7 +361,32 @@
       font-weight: 700;
       text-align: center;
       font-size: 12.5px;
-      min-width: 120px;
+      min-width: 125px;
+    }
+    .company-cell-inner {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .company-hide-btn {
+      background: rgba(15, 23, 42, 0.24);
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.45);
+      border-radius: 5px;
+      padding: 2px 7px;
+      font-size: 10.5px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      transition: background 0.15s;
+    }
+    .company-hide-btn:hover {
+      background: rgba(15, 23, 42, 0.45);
+      border-color: rgba(255, 255, 255, 0.85);
     }
     tr.row-hidden td:not(.company-cell) {
       opacity: 0.52;
@@ -736,7 +761,7 @@
         <input type="hidden" id="editRuleId" />
         <div class="field">
           <label>Empresa</label>
-          <input type="text" id="rEmpresa" placeholder="Ej: ISKO" />
+          <input type="text" id="rEmpresa" placeholder="Ej: OPTICARE" />
         </div>
         <div class="field">
           <label>Color Empresa</label>
@@ -748,7 +773,7 @@
         </div>
         <div class="field">
           <label>Nombre visible (Marca)</label>
-          <input type="text" id="rMarca" placeholder="Ej: Oculus Surgical" />
+          <input type="text" id="rMarca" placeholder="Ej: TOPCON" />
         </div>
         <div class="field">
           <label>Modo Marca (Col. U)</label>
@@ -759,11 +784,11 @@
         </div>
         <div class="field">
           <label>Filtro Marcas (opcional, coma)</label>
-          <input type="text" id="rBrands" placeholder="Si vacío, usa Marca (* = todas)" />
+          <input type="text" id="rBrands" placeholder="Ej: TOPCON, TOCPON (* = todas)" />
         </div>
         <div class="field">
           <label>Nombre visible (Modelo)</label>
-          <input type="text" id="rModelo" placeholder="Ej: BIOM Ready (175mm)" />
+          <input type="text" id="rModelo" placeholder="Ej: KR-800" />
         </div>
         <div class="field">
           <label>Modo Modelo (Col. V)</label>
@@ -774,7 +799,7 @@
         </div>
         <div class="field">
           <label>Filtro Modelos (opcional, coma)</label>
-          <input type="text" id="rModels" placeholder="Ej: VIVITY" />
+          <input type="text" id="rModels" placeholder="Ej: KR-800" />
         </div>
         <div class="field">
           <label>Modo Código (Col. X)</label>
@@ -785,7 +810,7 @@
         </div>
         <div class="field">
           <label>Códigos (separados por coma)</label>
-          <input type="text" id="rCodes" placeholder="Ej: 54419" />
+          <input type="text" id="rCodes" placeholder="Ej: KR-800, KR 800" />
         </div>
         <div class="field">
           <label>Posición SIM (opcional, Col. G)</label>
@@ -796,7 +821,7 @@
         </div>
       </div>
       <div style="font-size:11.5px; color:var(--muted); margin-bottom:10px;">
-        <strong>Cruce seguro:</strong> si dejás vacío <em>Proveedor</em> o <em>Filtro Marcas</em>, la búsqueda se restringe automáticamente usando los valores de <strong>Empresa</strong> y <strong>Marca</strong> que pusiste arriba. Si un Excel usa otro nombre y necesitás omitir ese filtro, escribí <code>*</code>. El filtro <em>Códigos</em> siempre busca únicamente en la <strong>Columna X</strong>.
+        <strong>Cruce seguro y variantes:</strong> en <em>Filtro Marcas</em> podés cargar varias opciones separadas por coma (ej: <code>TOPCON, TOCPON</code>) para cubrir errores de tipeo en el Crudo. Si lo dejás vacío, busca automáticamente usando el nombre de <strong>Marca</strong> (y si <em>Proveedor</em> está vacío, usa <strong>Empresa</strong>). Escribí <code>*</code> para omitir ese filtro. El filtro <em>Códigos</em> siempre busca únicamente en la <strong>Columna X</strong>.
       </div>
       <div class="table-wrap">
         <table style="min-width:980px;">
@@ -921,7 +946,6 @@
         }
       }
 
-      // Migración suave si el usuario ya tenía reglas en v2
       const legacy = localStorage.getItem(LEGACY_STORAGE_KEY);
       if (legacy) {
         const legacyRules = JSON.parse(legacy);
@@ -1094,7 +1118,7 @@
     showToast("Productos del perfil vaciados");
   }
 
-  // Funciones para ocultar / mostrar filas
+  // Funciones para ocultar / mostrar filas individuales o toda una empresa
   function toggleHideRule(ruleId) {
     const rule = getActiveRules().find(r => r.id === ruleId);
     if (!rule) return;
@@ -1102,6 +1126,26 @@
     persistState();
     renderAll();
     showToast(rule.hidden ? `Fila "${rule.modelo}" ocultada` : `Fila "${rule.modelo}" visible nuevamente`);
+  }
+
+  function toggleHideCompanyByRuleId(ruleId, shouldHide) {
+    const rules = getActiveRules();
+    const refRule = rules.find(r => r.id === ruleId);
+    if (!refRule) return;
+    const targetEmp = refRule.empresa;
+    let count = 0;
+    for (const r of rules) {
+      if (r.empresa === targetEmp && Boolean(r.hidden) !== Boolean(shouldHide)) {
+        r.hidden = Boolean(shouldHide);
+        count++;
+      }
+    }
+    persistState();
+    renderAll();
+    showToast(shouldHide
+      ? `Empresa "${targetEmp}" ocultada (${count} fila${count === 1 ? "" : "s"})`
+      : `Empresa "${targetEmp}" visible nuevamente (${count} fila${count === 1 ? "" : "s"})`
+    );
   }
 
   function toggleShowHidden() {
@@ -1245,6 +1289,16 @@
     const rule = getActiveRules().find(r => r.id === ruleId);
     if (!rule) return;
     rule[field] = Array.isArray(rule[field]) ? rule[field] : [];
+
+    // Si en "Marca" estaba usando el filtro automático (lista vacía) y el usuario agrega una variante (ej: TOCPON),
+    // conservamos también la marca principal (ej: TOPCON) para que busque AMBAS automáticamente.
+    if (field === "brands" && rule.brands.length === 0 && norm(rule.marca)) {
+      const addingWildcard = added.length === 1 && added[0] === "*";
+      if (!addingWildcard) {
+        rule.brands.push(rule.marca.trim());
+      }
+    }
+
     const existingNorm = new Set(rule[field].map(norm));
     let count = 0;
     for (const item of added) {
@@ -1380,6 +1434,7 @@
   // Motor de cruce estricto:
   // - Si Proveedor (Col. A) está vacío, usa automáticamente Empresa como filtro. ("*" = omitir)
   // - Si Filtro Marcas (Col. U) está vacío, usa automáticamente Marca visible como filtro. ("*" = omitir)
+  // - Si Filtro Marcas tiene múltiples valores (ej: TOPCON, TOCPON), acepta cualquiera de ellos (OR).
   // - Si Filtro Modelos (Col. V) tiene valores, los exige (si está vacío se omite por filas "SIN MODELO").
   // - Código siempre busca únicamente en Columna X (Exacta o Contiene).
   function matchesRule(row, rule) {
@@ -1475,7 +1530,7 @@
         ${autoHint}
         ${chipsHtml}
         ${(alwaysShowBadge || items.length > 0) ? badgeHtml : ""}
-        <button class="code-add-btn" title="Agregar filtro de ${label}" onclick="openInlineEditorFn('${rule.id}', '${field}')">+</button>
+        <button class="code-add-btn" title="Agregar otra variante de ${label} (ej: separadas por coma)" onclick="openInlineEditorFn('${rule.id}', '${field}')">+</button>
       </div>
       ${editorHtml}
     `;
@@ -1560,7 +1615,6 @@
       const ytdRows = rMatches.filter(r => r.year === cy && r.monthIdx <= cm);
       const pyRows = rMatches.filter(r => r.year === prevYear);
 
-      // Siempre se marcan como clasificadas para no inflar "Sin Clasificar" al ocultar una fila
       ytdRows.forEach(r => matchedIds.add(r));
 
       const s0 = calcStats(m0Rows);
@@ -1571,7 +1625,6 @@
 
       lastComputed.set(rule.id, { rule, s0, s1, s2, sYtd, sPy });
 
-      // Si está oculta y no está activado "Mostrar ocultas", no la dibujamos ni exportamos
       if (rule.hidden && !showHiddenRows) continue;
 
       if (q) {
@@ -1615,7 +1668,13 @@
       document.getElementById("tabComparative").innerHTML = `<div class="empty-state">${msg}</div>`;
     } else {
       const companyCounts = {};
-      groupedRows.forEach(g => companyCounts[g.rule.empresa] = (companyCounts[g.rule.empresa] || 0) + 1);
+      const companyAllHidden = {};
+      for (const g of groupedRows) {
+        const emp = g.rule.empresa;
+        companyCounts[emp] = (companyCounts[emp] || 0) + 1;
+        if (companyAllHidden[emp] === undefined) companyAllHidden[emp] = true;
+        if (!g.rule.hidden) companyAllHidden[emp] = false;
+      }
       const renderedComp = new Set();
 
       let html = `<table>
@@ -1659,12 +1718,21 @@
         html += `<tr class="${r.hidden ? 'row-hidden' : ''}">`;
         if (!renderedComp.has(r.empresa)) {
           renderedComp.add(r.empresa);
-          html += `<td class="company-cell" rowspan="${companyCounts[r.empresa]}" style="background:${r.color || '#334155'}">${escapeHtml(r.empresa)}</td>`;
+          const allHid = companyAllHidden[r.empresa];
+          const compActionBtn = allHid
+            ? `<button class="company-hide-btn" title="Volver a mostrar todas las filas de ${escapeHtml(r.empresa)}" onclick="toggleHideCompanyByRuleId('${r.id}', false)">👁 Mostrar todo</button>`
+            : `<button class="company-hide-btn" title="Ocultar todas las filas de ${escapeHtml(r.empresa)}" onclick="toggleHideCompanyByRuleId('${r.id}', true)">🙈 Ocultar todo</button>`;
+          html += `<td class="company-cell" rowspan="${companyCounts[r.empresa]}" style="background:${r.color || '#334155'}">
+            <div class="company-cell-inner">
+              <span>${escapeHtml(r.empresa)}</span>
+              ${compActionBtn}
+            </div>
+          </td>`;
         }
         html += `
           <td class="brand-cell">
             <div class="brand-title"><span>${escapeHtml(r.marca)}</span></div>
-            ${buildFilterChips(r, "brands", "brand-chip", "Marca(s) separadas por coma", false)}
+            ${buildFilterChips(r, "brands", "brand-chip", "Ej: TOPCON, TOCPON", false)}
           </td>
           <td class="model-cell">
             <div class="model-title">
