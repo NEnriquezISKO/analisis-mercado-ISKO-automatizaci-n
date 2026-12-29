@@ -99,6 +99,35 @@
       border-color: #a5b4fc;
     }
 
+    /* Drag & drop para reordenar reglas */
+    .drag-cell {
+      text-align: center;
+      width: 38px;
+      color: #94a3b8;
+      cursor: grab;
+      user-select: none;
+      font-size: 14px;
+      font-weight: 700;
+    }
+    .drag-cell:active { cursor: grabbing; }
+    tr.dragging {
+      opacity: 0.45;
+      background: #eef2ff !important;
+    }
+    tr.drag-over-top td {
+      border-top: 2px solid var(--primary) !important;
+    }
+    tr.drag-over-bottom td {
+      border-bottom: 2px solid var(--primary) !important;
+    }
+    .move-btn {
+      padding: 4px 6px;
+      font-size: 11.5px;
+      line-height: 1;
+      min-width: 24px;
+      justify-content: center;
+    }
+
     /* Encabezado exclusivo para impresión / PDF */
     .print-header {
       display: none;
@@ -575,7 +604,7 @@
       background: var(--surface);
       border-radius: 12px;
       width: 100%;
-      max-width: 1120px;
+      max-width: 1160px;
       max-height: 90vh;
       display: flex;
       flex-direction: column;
@@ -1007,12 +1036,13 @@
         </div>
       </div>
       <div style="font-size:11.5px; color:var(--muted); margin-bottom:10px;">
-        <strong>Cruce seguro y variantes:</strong> en <em>Filtro Marcas</em> podés cargar varias opciones separadas por coma (ej: <code>TOPCON, TOCPON</code>) para cubrir errores de tipeo en el Crudo. Si lo dejás vacío, busca automáticamente usando el nombre de <strong>Marca</strong> (y si <em>Proveedor</em> está vacío, usa <strong>Empresa</strong>). Escribí <code>*</code> para omitir ese filtro. El filtro <em>Códigos</em> siempre busca únicamente en la <strong>Columna X</strong>.
+        <strong>Orden y cruce seguro:</strong> podés reordenar los productos arrastrando desde <code>⋮⋮</code> o usando las flechas <strong>↑ / ↓</strong> (los productos nuevos de una empresa existente se ubican automáticamente junto a esa empresa). En <em>Filtro Marcas</em> podés cargar varias opciones separadas por coma (ej: <code>TOPCON, TOCPON</code>). Si lo dejás vacío, usa <strong>Marca</strong> (y si <em>Proveedor</em> está vacío, usa <strong>Empresa</strong>). Escribí <code>*</code> para omitir ese filtro.
       </div>
       <div class="table-wrap">
-        <table style="min-width:980px;">
+        <table style="min-width:1040px;">
           <thead>
             <tr>
+              <th style="width:38px;">Orden</th>
               <th>Empresa</th>
               <th>Proveedor (A)</th>
               <th>Marca / Modelo</th>
@@ -1028,7 +1058,10 @@
       </div>
     </div>
     <div class="modal-footer">
-      <button class="btn-danger btn-sm" onclick="clearProfileRules()">Vaciar productos de este perfil</button>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button class="btn-danger btn-sm" onclick="clearProfileRules()">Vaciar productos de este perfil</button>
+        <button class="btn-sm" onclick="groupRulesByCompany()" title="Juntar todas las filas que pertenecen a la misma empresa">Agrupar por Empresa</button>
+      </div>
       <button class="btn-primary" onclick="closeModal('rulesModal')">Listo</button>
     </div>
   </div>
@@ -1129,6 +1162,7 @@
   let showHiddenRows = false;
   let showQuarterColumns = loadShowQuarterPref();
   let pendingImportItems = [];
+  let draggedRuleIndex = null;
 
   const FIELD_LABELS = { brands: "Marca", models: "Modelo", codes: "Código" };
   const MODE_KEYS = { brands: "brandMatchMode", models: "modelMatchMode", codes: "matchMode" };
@@ -1638,7 +1672,7 @@
     showToast(`Modo ${FIELD_LABELS[field]} cambiado a: ${rule[modeKey] === "exact" ? "Exacta" : "Contiene"}`);
   }
 
-  // Drag & drop
+  // Drag & drop para subir archivo Crudo
   const dz = document.getElementById("dropzone");
   dz.addEventListener("dragover", e => { e.preventDefault(); dz.classList.add("dragover"); });
   dz.addEventListener("dragleave", () => dz.classList.remove("dragover"));
@@ -2117,15 +2151,12 @@
         : `No hay productos que coincidan con el filtro rápido.`;
       document.getElementById("tabComparative").innerHTML = `<div class="empty-state">${msg}</div>`;
     } else {
-      const companyCounts = {};
       const companyAllHidden = {};
       for (const g of groupedRows) {
-        const emp = g.rule.empresa;
-        companyCounts[emp] = (companyCounts[emp] || 0) + 1;
+        const emp = norm(g.rule.empresa);
         if (companyAllHidden[emp] === undefined) companyAllHidden[emp] = true;
         if (!g.rule.hidden) companyAllHidden[emp] = false;
       }
-      const renderedComp = new Set();
 
       const quarterTopTh = showQuarterColumns ? `<th colspan="6" class="subhead">Último Trimestre</th>` : "";
       const quarterSubTh = showQuarterColumns
@@ -2179,8 +2210,20 @@
       }
       lastExportMatrix = [exportHeader];
 
-      for (const g of groupedRows) {
+      // Rowspan por bloques contiguos (evita desalinear si una empresa aparece en dos bloques)
+      for (let i = 0; i < groupedRows.length; i++) {
+        const g = groupedRows[i];
         const r = g.rule;
+        const empKey = norm(r.empresa);
+        const isFirstOfBlock = (i === 0) || (norm(groupedRows[i - 1].rule.empresa) !== empKey);
+        let blockSpan = 1;
+        if (isFirstOfBlock) {
+          for (let j = i + 1; j < groupedRows.length; j++) {
+            if (norm(groupedRows[j].rule.empresa) === empKey) blockSpan++;
+            else break;
+          }
+        }
+
         const hideBtn = r.hidden
           ? `<button class="btn-sm" title="Volver a mostrar esta fila" onclick="toggleHideRule('${r.id}')">👁 Mostrar</button>`
           : `<button class="audit-btn" title="Ocultar esta fila momentáneamente" onclick="toggleHideRule('${r.id}')">Ocultar</button>`;
@@ -2194,21 +2237,20 @@
              <td class="num">${fmtUsd(g.s2.cost)}</td>`
           : "";
 
-        const prevTds = prevYears.map((py, i) => {
+        const prevTds = prevYears.map((py, idxPy) => {
           const st = g.pyStats[py] || { qty: 0, cost: 0 };
-          const bg = i % 2 === 1 ? ' style="background:#f8fafc;"' : '';
+          const bg = idxPy % 2 === 1 ? ' style="background:#f8fafc;"' : '';
           return `<td class="num"${bg}><span class="clickable-qty" onclick="openAudit('${r.id}', 'py_${py}')">${fmtInt(st.qty)}</span></td>
                   <td class="num"${bg}>${fmtUsd(st.cost)}</td>`;
         }).join("");
 
         html += `<tr class="${r.hidden ? 'row-hidden' : ''}">`;
-        if (!renderedComp.has(r.empresa)) {
-          renderedComp.add(r.empresa);
-          const allHid = companyAllHidden[r.empresa];
+        if (isFirstOfBlock) {
+          const allHid = companyAllHidden[empKey];
           const compActionBtn = allHid
             ? `<button class="company-hide-btn" title="Volver a mostrar todas las filas de ${escapeHtml(r.empresa)}" onclick="toggleHideCompanyByRuleId('${r.id}', false)">👁 Mostrar todo</button>`
             : `<button class="company-hide-btn" title="Ocultar todas las filas de ${escapeHtml(r.empresa)}" onclick="toggleHideCompanyByRuleId('${r.id}', true)">Ocultar todo</button>`;
-          html += `<td class="company-cell" rowspan="${companyCounts[r.empresa]}" style="background:${r.color || '#334155'}">
+          html += `<td class="company-cell" rowspan="${blockSpan}" style="background:${r.color || '#334155'}">
             <div class="company-cell-inner">
               <span>${escapeHtml(r.empresa)}</span>
               ${compActionBtn}
@@ -2494,7 +2536,7 @@
     document.getElementById("auditModal").classList.add("open");
   }
 
-  // CRUD de reglas
+  // CRUD y reordenamiento de reglas
   function openRulesModal() {
     const active = ensureActiveProfileForEditing();
     if (!active) return;
@@ -2505,14 +2547,99 @@
   function closeModal(id) {
     document.getElementById(id).classList.remove("open");
   }
+
+  function moveRule(index, delta) {
+    const active = getActiveProfile();
+    if (!active) return;
+    const target = index + delta;
+    if (target < 0 || target >= active.rules.length) return;
+    const tmp = active.rules[index];
+    active.rules[index] = active.rules[target];
+    active.rules[target] = tmp;
+    persistState();
+    renderRulesTable();
+    renderAll();
+  }
+
+  function groupRulesByCompany() {
+    const active = getActiveProfile();
+    if (!active || active.rules.length <= 1) return;
+    const order = [];
+    const buckets = new Map();
+    for (const r of active.rules) {
+      const k = norm(r.empresa);
+      if (!buckets.has(k)) {
+        buckets.set(k, []);
+        order.push(k);
+      }
+      buckets.get(k).push(r);
+    }
+    active.rules = order.flatMap(k => buckets.get(k));
+    persistState();
+    renderRulesTable();
+    renderAll();
+    showToast("Productos agrupados por Empresa");
+  }
+
+  function onRuleDragStart(e, index) {
+    draggedRuleIndex = index;
+    e.dataTransfer.effectAllowed = "move";
+    e.dataTransfer.setData("text/plain", String(index));
+    e.currentTarget.classList.add("dragging");
+  }
+
+  function onRuleDragOver(e, index) {
+    if (draggedRuleIndex === null || draggedRuleIndex === index) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    const row = e.currentTarget;
+    const rect = row.getBoundingClientRect();
+    const isAfter = (e.clientY - rect.top) > rect.height / 2;
+    row.classList.toggle("drag-over-bottom", isAfter);
+    row.classList.toggle("drag-over-top", !isAfter);
+  }
+
+  function onRuleDragLeave(e) {
+    e.currentTarget.classList.remove("drag-over-top", "drag-over-bottom");
+  }
+
+  function onRuleDrop(e, dropIndex) {
+    e.preventDefault();
+    const row = e.currentTarget;
+    const rect = row.getBoundingClientRect();
+    const isAfter = (e.clientY - rect.top) > rect.height / 2;
+    row.classList.remove("drag-over-top", "drag-over-bottom");
+
+    const active = getActiveProfile();
+    if (!active || draggedRuleIndex === null || draggedRuleIndex === dropIndex) return;
+
+    const [moved] = active.rules.splice(draggedRuleIndex, 1);
+    let insertAt = dropIndex + (isAfter ? 1 : 0);
+    if (draggedRuleIndex < insertAt) insertAt -= 1;
+    active.rules.splice(insertAt, 0, moved);
+
+    draggedRuleIndex = null;
+    persistState();
+    renderRulesTable();
+    renderAll();
+    showToast("Orden actualizado");
+  }
+
+  function onRuleDragEnd(e) {
+    draggedRuleIndex = null;
+    document.querySelectorAll("#rulesTableBody tr").forEach(tr => {
+      tr.classList.remove("dragging", "drag-over-top", "drag-over-bottom");
+    });
+  }
+
   function renderRulesTable() {
     const rules = getActiveRules();
     const tbody = document.getElementById("rulesTableBody");
     if (rules.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="8" class="center" style="padding:24px; color:var(--muted);">Este perfil todavía no tiene productos cargados. Usá el formulario de arriba para agregar el primero.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="9" class="center" style="padding:24px; color:var(--muted);">Este perfil todavía no tiene productos cargados. Usá el formulario de arriba para agregar el primero.</td></tr>`;
       return;
     }
-    tbody.innerHTML = rules.map(r => {
+    tbody.innerHTML = rules.map((r, idx) => {
       const pTxt = r.proveedor
         ? (r.proveedor === "*" ? `<span class="auto-hint">Omitido (*)</span>` : `<code>${escapeHtml(r.proveedor)}</code>`)
         : `<span class="auto-hint">Auto: ${escapeHtml(r.empresa)}</span>`;
@@ -2525,7 +2652,13 @@
       const cBadge = (r.codes && r.codes.length)
         ? `${r.matchMode === "exact" ? `<span class="badge badge-exact">Exacta</span>` : `<span class="badge badge-contains">Contiene</span>`} <code>${escapeHtml(r.codes.join(", "))}</code>`
         : `<span style="color:var(--muted); font-size:11px;">—</span>`;
-      return `<tr>
+      return `<tr draggable="true"
+        ondragstart="onRuleDragStart(event, ${idx})"
+        ondragover="onRuleDragOver(event, ${idx})"
+        ondragleave="onRuleDragLeave(event)"
+        ondrop="onRuleDrop(event, ${idx})"
+        ondragend="onRuleDragEnd(event)">
+        <td class="drag-cell" title="Arrastrá para cambiar el orden">⋮⋮</td>
         <td><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${r.color};margin-right:6px;"></span><strong>${escapeHtml(r.empresa)}</strong></td>
         <td>${pTxt}</td>
         <td>${escapeHtml(r.marca)} — ${escapeHtml(r.modelo)} ${r.hidden ? '<span class="auto-hint">Oculta</span>' : ''}</td>
@@ -2534,6 +2667,8 @@
         <td>${cBadge}</td>
         <td style="font-size:11px; color:var(--muted);">${escapeHtml(r.sim || "—")}</td>
         <td style="white-space:nowrap;">
+          <button class="btn-sm move-btn" onclick="moveRule(${idx}, -1)" ${idx === 0 ? "disabled" : ""} title="Subir posición">↑</button>
+          <button class="btn-sm move-btn" onclick="moveRule(${idx}, 1)" ${idx === rules.length - 1 ? "disabled" : ""} title="Bajar posición">↓</button>
           <button class="btn-sm" onclick="editRule('${r.id}')">Editar</button>
           <button class="btn-sm btn-danger" onclick="deleteRule('${r.id}')">Borrar</button>
         </td>
@@ -2572,18 +2707,30 @@
       hidden: existing ? Boolean(existing.hidden) : false
     };
 
+    let groupedToast = false;
     if (id) {
       const idx = active.rules.findIndex(r => r.id === id);
       if (idx >= 0) active.rules[idx] = payload;
     } else {
-      active.rules.push(payload);
+      // Si ya existe la misma Empresa en el perfil, ubicar el nuevo producto justo debajo de ella
+      const targetEmp = norm(empresa);
+      let lastIdx = -1;
+      for (let i = 0; i < active.rules.length; i++) {
+        if (norm(active.rules[i].empresa) === targetEmp) lastIdx = i;
+      }
+      if (lastIdx >= 0) {
+        active.rules.splice(lastIdx + 1, 0, payload);
+        groupedToast = true;
+      } else {
+        active.rules.push(payload);
+      }
     }
 
     clearRuleForm();
     persistState();
     renderRulesTable();
     renderAll();
-    showToast("Regla guardada");
+    showToast(groupedToast ? `Regla agregada junto a ${empresa}` : "Regla guardada");
   }
 
   function clearRuleForm() {
